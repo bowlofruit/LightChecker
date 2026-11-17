@@ -8,16 +8,19 @@ plugins {
     alias(libs.plugins.firebase.crashlytics.plugin)
 }
 
+val releaseStorePath = (project.findProperty("LIGHTCHECKER_STORE_FILE") as String?)?.trim().orEmpty()
+val releaseStoreFile = releaseStorePath.takeIf { it.isNotEmpty() }?.let(::file)
+val hasReleaseKeystore = releaseStoreFile?.exists() == true
+
 android {
     namespace = "com.bowlof.lightchecker"
     compileSdk {
-        version = release(36)
+        version = release(37)
     }
 
     defaultConfig {
         applicationId = "com.bowlof.lightchecker"
         minSdk = 29
-        targetSdk = 36
         versionCode = 1
         versionName = "1.0"
 
@@ -27,9 +30,8 @@ android {
 
     signingConfigs {
         create("release") {
-            val storePath = (project.findProperty("LIGHTCHECKER_STORE_FILE") as String?)?.trim().orEmpty()
-            if (storePath.isNotEmpty()) {
-                storeFile = file(storePath)
+            if (releaseStoreFile != null) {
+                storeFile = releaseStoreFile
                 storePassword = project.findProperty("LIGHTCHECKER_STORE_PASSWORD") as String?
                 keyAlias = project.findProperty("LIGHTCHECKER_KEY_ALIAS") as String?
                 keyPassword = project.findProperty("LIGHTCHECKER_KEY_PASSWORD") as String?
@@ -52,38 +54,26 @@ android {
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+                "proguard-rules.pro",
             )
-            val releaseCfg = signingConfigs.getByName("release")
-            val hasKeystore = releaseCfg.storeFile?.exists() == true
-            signingConfig = if (hasKeystore) releaseCfg else signingConfigs.getByName("debug")
-            if (!hasKeystore) {
-                // Don't silently ship a debug-signed release artifact. Fail only when an actual
-                // release artifact is requested; debug/test tasks stay unaffected.
-                val wantsReleaseArtifact = gradle.startParameter.taskNames.any { task ->
-                    task.contains("Release") && (task.contains("assemble") || task.contains("bundle"))
-                }
-                if (wantsReleaseArtifact) {
-                    throw GradleException(
-                        "Release signing keystore not configured (set LIGHTCHECKER_STORE_FILE). " +
-                            "Refusing to build a debug-signed release artifact.",
-                    )
-                }
-            }
+            signingConfig = signingConfigs.getByName(if (hasReleaseKeystore) "release" else "debug")
         }
     }
+
     buildFeatures {
         compose = true
         buildConfig = true
     }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
-    ksp {
-        arg("room.schemaLocation", "$projectDir/schemas")
-    }
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 detekt {
@@ -91,12 +81,21 @@ detekt {
     buildUponDefaultConfig = true
 }
 
-dependencies {
-    detektPlugins("io.gitlab.arturbosch.detekt:detekt-formatting:${libs.versions.detekt.get()}")
+if (!hasReleaseKeystore) {
+    val wantsReleaseArtifact = gradle.startParameter.taskNames.any { task ->
+        task.contains("Release") && (task.contains("assemble") || task.contains("bundle"))
+    }
+    if (wantsReleaseArtifact) {
+        throw GradleException(
+            "Release signing keystore not configured (set LIGHTCHECKER_STORE_FILE). " +
+                    "Refusing to build a debug-signed release artifact.",
+        )
+    }
 }
 
-
 dependencies {
+    detektPlugins(libs.detekt.formatting)
+
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.messaging)
@@ -128,7 +127,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
-    implementation("androidx.compose.material:material-icons-extended")
+    implementation(libs.androidx.compose.material.icons.core)
 
     implementation(libs.timber)
     implementation(libs.play.services.location)
@@ -145,7 +144,6 @@ dependencies {
     testImplementation(libs.robolectric)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
