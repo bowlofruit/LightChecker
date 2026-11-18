@@ -36,6 +36,9 @@ jobs:
           java-version: "21"
 
       - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       # The real google-services.json is gitignored. The Google Services plugin only
       # needs a structurally valid file (matching applicationId) to process a debug
@@ -71,4 +74,4 @@ jobs:
           JSON
 
       - name: Unit tests + Detekt
-        run: ./gradlew :app:testDebugUnitTest detekt --stacktrace
+        run: ./gradlew :app:testDebugUnitTest detekt --build-cache --stacktrace
