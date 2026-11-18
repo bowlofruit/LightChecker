@@ -20,3 +20,4 @@ GoogleService-Info.plist
 firebase-sa.json
 *.keystore
 *.jks
+LightChecker/hosting/
