@@ -14,7 +14,9 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.bowlof.lightchecker.data.messaging.FirebaseTopicManager
 import com.bowlof.lightchecker.work.PeriodicSyncWorker
+import com.google.firebase.FirebaseApp
 import com.google.firebase.crashlytics.FirebaseCrashlytics
+import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,7 +33,7 @@ class LightCheckerApplication : Application(), Configuration.Provider {
     lateinit var workerFactory: HiltWorkerFactory
 
     @Inject
-    lateinit var topicManager: FirebaseTopicManager
+    lateinit var topicManager: Lazy<FirebaseTopicManager>
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -48,8 +50,11 @@ class LightCheckerApplication : Application(), Configuration.Provider {
         createNotificationChannel()
         schedulePeriodicSync()
         appScope.launch {
-            runCatching { topicManager.syncSubscriptionsAfterDataChange() }
-                .onFailure { Timber.w(it, "initial topic sync") }
+            runCatching {
+                if (FirebaseApp.getApps(this@LightCheckerApplication).isNotEmpty()) {
+                    topicManager.get().syncSubscriptionsAfterDataChange()
+                }
+            }.onFailure { Timber.w(it, "initial topic sync") }
         }
     }
 

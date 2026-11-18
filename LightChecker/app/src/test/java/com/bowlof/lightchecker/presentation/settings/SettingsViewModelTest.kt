@@ -3,8 +3,12 @@
 package com.bowlof.lightchecker.presentation.settings
 
 import app.cash.turbine.test
+import com.bowlof.lightchecker.data.theme.ThemePreferences
 import com.bowlof.lightchecker.domain.debug.DemoDataSeeder
+import com.bowlof.lightchecker.domain.model.AppThemeConfig
 import com.bowlof.lightchecker.domain.model.SavedPlace
+import com.bowlof.lightchecker.domain.model.ThemeMode
+import com.bowlof.lightchecker.domain.model.ThemePalette
 import com.bowlof.lightchecker.domain.repository.LocationsRepository
 import io.mockk.coVerify
 import io.mockk.every
@@ -25,14 +29,21 @@ class SettingsViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var repo: LocationsRepository
+    private lateinit var themePreferences: ThemePreferences
     private lateinit var viewModel: SettingsViewModel
 
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         repo = mockk(relaxed = true)
+        themePreferences = mockk(relaxed = true)
         every { repo.observeSavedPlaces() } returns flowOf(listOf(testPlace()))
-        viewModel = SettingsViewModel(repo, mockk<DemoDataSeeder>(relaxed = true))
+        every { themePreferences.themeConfig } returns flowOf(AppThemeConfig())
+        viewModel = SettingsViewModel(
+            repo,
+            mockk<DemoDataSeeder>(relaxed = true),
+            themePreferences,
+        )
     }
 
     @After
@@ -74,6 +85,20 @@ class SettingsViewModelTest {
         viewModel.swapOrder(1L, 2L)
         advanceUntilIdle()
         coVerify { repo.swapSortOrder(1L, 2L) }
+    }
+
+    @Test
+    fun `setThemeMode delegates to ThemePreferences`() = runTest(testDispatcher) {
+        viewModel.setThemeMode(ThemeMode.DARK)
+        advanceUntilIdle()
+        coVerify { themePreferences.setThemeMode(ThemeMode.DARK) }
+    }
+
+    @Test
+    fun `setThemePalette delegates to ThemePreferences`() = runTest(testDispatcher) {
+        viewModel.setThemePalette(ThemePalette.OCEAN)
+        advanceUntilIdle()
+        coVerify { themePreferences.setThemePalette(ThemePalette.OCEAN) }
     }
 
     private fun testPlace(id: Long = 1) = SavedPlace(

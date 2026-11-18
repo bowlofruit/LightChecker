@@ -34,6 +34,16 @@
     <string name="settings_move_up">Перемістити вгору</string>
     <string name="settings_move_down">Перемістити вниз</string>
     <string name="settings_history">Історія оновлень</string>
+    <string name="settings_appearance">Оформлення</string>
+    <string name="theme_mode_system">Системна</string>
+    <string name="theme_mode_light">Світла</string>
+    <string name="theme_mode_dark">Темна</string>
+    <string name="settings_theme_palette">Кольорова палітра</string>
+    <string name="theme_palette_amber">Бурштин</string>
+    <string name="theme_palette_ocean">Океан</string>
+    <string name="theme_palette_emerald">Смарагд</string>
+    <string name="theme_palette_lavender">Лаванда</string>
+    <string name="theme_palette_dynamic">Material You</string>
 
     <string name="history_title">Історія оновлень</string>
     <string name="history_empty">Історія оновлень порожня</string>
@@ -69,6 +79,8 @@
 
     <string name="widget_no_place">Додайте місце в застосунку</string>
     <string name="widget_empty_day">@string/schedule_no_outages</string>
+    <string name="widget_today_short">Сьог.</string>
+    <string name="widget_tomorrow_short">Завт.</string>
     <string name="widget_config_title">Місце для віджета</string>
     <string name="widget_config_empty">Спочатку додайте хоча б одне місце в застосунку.</string>
     <string name="widget_config_open_app">Відкрити застосунок</string>

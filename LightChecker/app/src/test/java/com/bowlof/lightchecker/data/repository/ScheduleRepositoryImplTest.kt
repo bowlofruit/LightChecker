@@ -84,11 +84,11 @@ class ScheduleRepositoryImplTest {
     @Test
     fun `syncIfNewerVersion skips fetch when meta version matches`() = runTest {
         val today = KyivTime.todayYyyymmdd()
-        coEvery { remote.fetchSchedules(any()) } returns
-                listOf(FirestoreScheduleDto(1, 5L, today, listOf(0, 30), null))
+        val firstDto = listOf(FirestoreScheduleDto(1, 5L, today, listOf(0, 30), null))
+        val secondDto = listOf(FirestoreScheduleDto(1, 99L, today, listOf(30, 60), null))
+        coEvery { remote.fetchSchedules(any()) } returns firstDto
         repo.refreshSchedule("r", "q")
-        coEvery { remote.fetchSchedules(any()) } returns
-                listOf(FirestoreScheduleDto(1, 99L, today, listOf(30, 60), null))
+        coEvery { remote.fetchSchedules(any()) } returns secondDto
         assertFalse(repo.syncIfNewerVersion("r", "q", 5L, today))
         assertEquals(0, db.outageSlotDao().getSlots("r", "q", today).first().startMinute)
         coVerify(exactly = 1) { remote.fetchSchedules(any()) }
@@ -97,10 +97,10 @@ class ScheduleRepositoryImplTest {
     @Test
     fun `refreshSchedules deduplicates pairs and fetches in parallel`() = runTest {
         val today = KyivTime.todayYyyymmdd()
-        coEvery { remote.fetchSchedules("r1__q1") } returns
-                listOf(FirestoreScheduleDto(1, 1L, today, listOf(0, 60), null))
-        coEvery { remote.fetchSchedules("r2__q2") } returns
-                listOf(FirestoreScheduleDto(1, 1L, today, listOf(120, 180), null))
+        val dto1 = listOf(FirestoreScheduleDto(1, 1L, today, listOf(0, 60), null))
+        val dto2 = listOf(FirestoreScheduleDto(1, 1L, today, listOf(120, 180), null))
+        coEvery { remote.fetchSchedules("r1__q1") } returns dto1
+        coEvery { remote.fetchSchedules("r2__q2") } returns dto2
 
         val changed = repo.refreshSchedules(
             listOf("r1" to "q1", "r1" to "q1", "r2" to "q2"),

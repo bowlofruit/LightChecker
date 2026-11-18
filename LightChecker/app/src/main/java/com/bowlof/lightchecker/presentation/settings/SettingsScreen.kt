@@ -1,26 +1,18 @@
 package com.bowlof.lightchecker.presentation.settings
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -32,7 +24,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -51,34 +42,17 @@ fun SettingsRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val places by viewModel.places.collectAsStateWithLifecycle()
+    val themeConfig by viewModel.themeConfig.collectAsStateWithLifecycle()
     var placeToDelete by remember { mutableStateOf<SavedPlace?>(null) }
 
     placeToDelete?.let { place ->
-        AlertDialog(
-            onDismissRequest = { placeToDelete = null },
-            title = { Text(stringResource(R.string.settings_delete_confirm_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.settings_delete_confirm_body,
-                        place.cityDisplayName,
-                        place.queueDisplayName,
-                    ),
-                )
+        DeletePlaceConfirmDialog(
+            place = place,
+            onConfirm = {
+                viewModel.deletePlace(place.id)
+                placeToDelete = null
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deletePlace(place.id)
-                    placeToDelete = null
-                }) {
-                    Text(stringResource(R.string.settings_delete_confirm_yes))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { placeToDelete = null }) {
-                    Text(stringResource(R.string.settings_delete_confirm_no))
-                }
-            },
+            onDismiss = { placeToDelete = null },
         )
     }
 
@@ -105,8 +79,8 @@ fun SettingsRoute(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp),
+                .padding(padding),
+            contentPadding = PaddingValues(16.dp),
         ) {
             item {
                 Text(
@@ -130,6 +104,15 @@ fun SettingsRoute(
                     onToggleNotifications = { viewModel.toggleNotifications(place.id, !place.notificationsEnabled) },
                     onDelete = { placeToDelete = place },
                 )
+            }
+            item {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+                AppearanceSection(
+                    themeConfig = themeConfig,
+                    onModeSelected = viewModel::setThemeMode,
+                    onPaletteSelected = viewModel::setThemePalette,
+                )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
             }
             item {
                 TextButton(onClick = onHistory) {
@@ -157,64 +140,4 @@ fun SettingsRoute(
             }
         }
     }
-}
-
-@Composable
-private fun PlaceRow(
-    place: SavedPlace,
-    isFirst: Boolean,
-    isLast: Boolean,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
-    onPrimary: () -> Unit,
-    onToggleNotifications: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    ListItem(
-        headlineContent = { Text(place.cityDisplayName) },
-        supportingContent = { Text(place.queueDisplayName) },
-        leadingContent = {
-            Column {
-                IconButton(
-                    onClick = onMoveUp,
-                    enabled = !isFirst,
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = stringResource(R.string.settings_move_up))
-                }
-                IconButton(
-                    onClick = onMoveDown,
-                    enabled = !isLast,
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = stringResource(R.string.settings_move_down))
-                }
-            }
-        },
-        trailingContent = {
-            Row {
-                IconButton(onClick = onPrimary, enabled = !place.isWidgetPrimary) {
-                    Icon(Icons.Default.Star, contentDescription = stringResource(R.string.settings_primary_widget))
-                }
-                IconButton(onClick = onToggleNotifications) {
-                    val cd = if (place.notificationsEnabled) {
-                        stringResource(R.string.settings_notifications_on)
-                    } else {
-                        stringResource(R.string.settings_notifications_off)
-                    }
-                    if (place.notificationsEnabled) {
-                        Icon(Icons.Default.Notifications, contentDescription = cd)
-                    } else {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_notifications_off),
-                            contentDescription = cd,
-                        )
-                    }
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.settings_delete))
-                }
-            }
-        },
-    )
 }

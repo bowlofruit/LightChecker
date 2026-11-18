@@ -5,6 +5,35 @@ const INDIVIDUAL_SECTION_HEADER_RE =
 const OBLAST_SECTION_HEADER_RE =
   /^(?:🔹\s*)?Години\s+відсутності.*по\s+області/iu;
 
+export async function fetchCherkasyChannelHtml(): Promise<string> {
+  const res = await fetch("https://t.me/s/pat_cherkasyoblenergo", {
+    headers: { "User-Agent": "LightChecker-Functions/1.0" },
+    signal: AbortSignal.timeout(15000),
+  });
+  return res.text();
+}
+
+export function extractCherkasyMessagesFromHtml(html: string): string[] {
+  const msgRe =
+    /<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/g;
+  const messages: string[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = msgRe.exec(html)) !== null) {
+    const text = m[1]
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<[^>]+>/g, "")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .trim();
+    messages.push(text);
+  }
+  return messages;
+}
+
+
 export function filterCherkasyOblastLines(text: string): string[] {
   const kept: string[] = [];
   let inIndividualSection = false;
@@ -64,6 +93,7 @@ export class CherkasyTelegramParser implements ScheduleParser {
   }
 }
 
+/** Extract all "HH:MM - HH:MM" ranges from a string fragment. */
 function extractTimeRanges(fragment: string): [number, number][] {
   const re = /(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})/g;
   const results: [number, number][] = [];

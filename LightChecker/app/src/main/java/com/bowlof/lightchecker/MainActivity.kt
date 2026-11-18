@@ -23,15 +23,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.bowlof.lightchecker.data.theme.ThemePreferences
+import com.bowlof.lightchecker.domain.model.AppThemeConfig
 import com.bowlof.lightchecker.presentation.navigation.BootstrapViewModel
 import com.bowlof.lightchecker.presentation.navigation.LightCheckerNavHost
 import com.bowlof.lightchecker.ui.theme.LightCheckerTheme
+import com.bowlof.lightchecker.ui.theme.SyncSystemBarsEffect
+import com.bowlof.lightchecker.ui.theme.isAppDarkTheme
 import com.bowlof.lightchecker.work.SyncScheduleWorker
 import dagger.hilt.android.AndroidEntryPoint
 import timber.log.Timber
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var themePreferences: ThemePreferences
 
     private val bootstrapViewModel: BootstrapViewModel by viewModels()
     private var deepLink by mutableStateOf<DeepLinkArgs?>(null)
@@ -46,7 +54,11 @@ class MainActivity : ComponentActivity() {
         deepLink = intent?.toDeepLinkOrNull()
 
         setContent {
-            LightCheckerTheme {
+            val themeConfig by themePreferences.themeConfig
+                .collectAsStateWithLifecycle(initialValue = AppThemeConfig())
+            SyncSystemBarsEffect(darkTheme = isAppDarkTheme(themeConfig.mode))
+
+            LightCheckerTheme(themeConfig = themeConfig) {
                 NotificationPermissionRequestEffect()
                 val startDestination by bootstrapViewModel.targetRoute.collectAsStateWithLifecycle()
                 val destination = startDestination

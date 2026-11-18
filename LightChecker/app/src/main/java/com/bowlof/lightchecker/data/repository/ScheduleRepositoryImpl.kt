@@ -120,69 +120,34 @@ class ScheduleRepositoryImpl @Inject constructor(
         updateWidget: Boolean,
         pruneLogs: Boolean,
     ): Boolean {
-        val docId = ScheduleDocumentIds.firestoreDocumentId(regionId, queueId)
-        val dtos = try {
-            remote.fetchSchedules(docId)
-        } catch (e: FirebaseFirestoreException) {
-            Timber.w(e, "firestore fetch")
-            throw SyncException.Unknown(e)
-        } catch (e: Exception) {
-            Timber.w(e, "firestore fetch")
-            throw SyncException.Network(e)
-        }
+        val dtos = fetchAndValidateSchedules(regionId, queueId)
         if (dtos.isEmpty()) return false
 
-        for (dto in dtos) {
-            ValidateSchedulePayload.validate(dto.f, dto.v, dto.d, dto.s).getOrThrow()
-        }
-
-        val today = KyivTime.todayYyyymmdd()
-        val tomorrow = KyivTime.tomorrowYyyymmdd()
-        val window = setOf(today, tomorrow)
         val syncedDays = dtos.map { it.d }.toSet()
-
         val oldMetas = dtos.associate { dto -> dto.d to syncDao.get(regionId, queueId, dto.d) }
         val oldSlotsByDay = dtos.associate { dto -> dto.d to outageDao.getSlots(regionId, queueId, dto.d) }
-        val staleWindowDays = window.filter { it !in syncedDays }
 
         var anyContentChanged = false
         val changedDtos = mutableListOf<FirestoreScheduleDto>()
 
         database.withTransaction {
-            for (d in staleWindowDays) {
-                val hadMeta = syncDao.get(regionId, queueId, d) != null
-                val hadSlots = outageDao.getSlots(regionId, queueId, d).isNotEmpty()
-                if (hadMeta || hadSlots) {
-                    anyContentChanged = true
-                }
-                outageDao.deleteForDay(regionId, queueId, d)
-                syncDao.deleteForDay(regionId, queueId, d)
+            if (clearStaleWindowDays(regionId, queueId, syncedDays)) {
+                anyContentChanged = true
             }
             val nowMillis = System.currentTimeMillis()
             for (dto in dtos) {
-                val newSlots = slotsFromDto(regionId, queueId, dto)
-                val oldMeta = oldMetas[dto.d]
-                val oldSlots = oldSlotsByDay[dto.d].orEmpty()
-                val versionChanged = oldMeta == null || oldMeta.cachedVersion != dto.v
-                val slotsChanged = oldSlots != newSlots
-
-                if (versionChanged || slotsChanged) {
+                val changed = upsertDaySchedule(
+                    regionId = regionId,
+                    queueId = queueId,
+                    dto = dto,
+                    oldMeta = oldMetas[dto.d],
+                    oldSlots = oldSlotsByDay[dto.d].orEmpty(),
+                    nowMillis = nowMillis,
+                )
+                if (changed) {
                     anyContentChanged = true
                     changedDtos.add(dto)
-                    outageDao.deleteForDay(regionId, queueId, dto.d)
-                    if (newSlots.isNotEmpty()) {
-                        outageDao.insertAll(newSlots)
-                    }
                 }
-                syncDao.upsert(
-                    SyncMetaEntity(
-                        regionId = regionId,
-                        queueId = queueId,
-                        effectiveDateYyyymmdd = dto.d,
-                        cachedVersion = dto.v,
-                        lastSyncSuccessAtEpochMillis = nowMillis,
-                    ),
-                )
             }
         }
 
@@ -196,6 +161,77 @@ class ScheduleRepositoryImpl @Inject constructor(
                 .onFailure { Timber.w(it, "glance update") }
         }
         return anyContentChanged
+    }
+
+    private suspend fun fetchAndValidateSchedules(
+        regionId: String,
+        queueId: String,
+    ): List<FirestoreScheduleDto> {
+        val docId = ScheduleDocumentIds.firestoreDocumentId(regionId, queueId)
+        val dtos = try {
+            remote.fetchSchedules(docId)
+        } catch (e: FirebaseFirestoreException) {
+            Timber.w(e, "firestore fetch")
+            throw SyncException.Unknown(e)
+        } catch (e: Exception) {
+            Timber.w(e, "firestore fetch")
+            throw SyncException.Network(e)
+        }
+        for (dto in dtos) {
+            ValidateSchedulePayload.validate(dto.f, dto.v, dto.d, dto.s).getOrThrow()
+        }
+        return dtos
+    }
+
+    private suspend fun clearStaleWindowDays(
+        regionId: String,
+        queueId: String,
+        syncedDays: Set<Long>,
+    ): Boolean {
+        val window = setOf(KyivTime.todayYyyymmdd(), KyivTime.tomorrowYyyymmdd())
+        var clearedAny = false
+        for (d in window) {
+            if (d in syncedDays) continue
+            val hadMeta = syncDao.get(regionId, queueId, d) != null
+            val hadSlots = outageDao.getSlots(regionId, queueId, d).isNotEmpty()
+            if (hadMeta || hadSlots) {
+                clearedAny = true
+            }
+            outageDao.deleteForDay(regionId, queueId, d)
+            syncDao.deleteForDay(regionId, queueId, d)
+        }
+        return clearedAny
+    }
+
+    private suspend fun upsertDaySchedule(
+        regionId: String,
+        queueId: String,
+        dto: FirestoreScheduleDto,
+        oldMeta: SyncMetaEntity?,
+        oldSlots: List<OutageSlotEntity>,
+        nowMillis: Long,
+    ): Boolean {
+        val newSlots = slotsFromDto(regionId, queueId, dto)
+        val versionChanged = oldMeta == null || oldMeta.cachedVersion != dto.v
+        val slotsChanged = oldSlots != newSlots
+        val contentChanged = versionChanged || slotsChanged
+
+        if (contentChanged) {
+            outageDao.deleteForDay(regionId, queueId, dto.d)
+            if (newSlots.isNotEmpty()) {
+                outageDao.insertAll(newSlots)
+            }
+        }
+        syncDao.upsert(
+            SyncMetaEntity(
+                regionId = regionId,
+                queueId = queueId,
+                effectiveDateYyyymmdd = dto.d,
+                cachedVersion = dto.v,
+                lastSyncSuccessAtEpochMillis = nowMillis,
+            ),
+        )
+        return contentChanged
     }
 
     private suspend fun recordSyncChanges(

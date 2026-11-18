@@ -4,7 +4,11 @@ import * as logger from "firebase-functions/logger";
 import { pickCherkasyScheduleMessage } from "./cherkasyPostDate";
 import { kyivTodayYyyymmdd } from "./kyivDate";
 import { lvivCandidatesFingerprint } from "./lvivTelegramCandidates";
-import { parseAllQueues as cherkasyParseAll } from "./parsers/cherkasyTelegramParser";
+import {
+  extractCherkasyMessagesFromHtml,
+  fetchCherkasyChannelHtml,
+  parseAllQueues as cherkasyParseAll,
+} from "./parsers/cherkasyTelegramParser";
 import {
   DtekTelegramParser,
   fetchDtekChannelHtml,
@@ -29,14 +33,6 @@ export interface CityResult {
   queuesSkipped: number;
   skippedByFingerprint?: boolean;
   error?: string;
-}
-
-async function fetchCherkasyChannelHtml(): Promise<string> {
-  const res = await fetch("https://t.me/s/pat_cherkasyoblenergo", {
-    headers: { "User-Agent": "LightChecker-Functions/1.0" },
-    signal: AbortSignal.timeout(15000),
-  });
-  return res.text();
 }
 
 async function loadSourceFingerprints(
@@ -177,23 +173,7 @@ async function processCherkasyFromHtml(
       };
     }
 
-    const msgRe =
-      /<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/g;
-    const messages: string[] = [];
-    let m: RegExpExecArray | null;
-    while ((m = msgRe.exec(html)) !== null) {
-      const text = m[1]
-        .replace(/<br\s*\/?>/gi, "\n")
-        .replace(/<[^>]+>/g, "")
-        .replace(/&nbsp;/g, " ")
-        .replace(/&amp;/g, "&")
-        .replace(/&lt;/g, "<")
-        .replace(/&gt;/g, ">")
-        .replace(/&quot;/g, '"')
-        .trim();
-      messages.push(text);
-    }
-
+    const messages = extractCherkasyMessagesFromHtml(html);
     const picked = pickCherkasyScheduleMessage(messages);
     if (!picked) {
       return {

@@ -42,9 +42,13 @@ import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bowlof.lightchecker.MainActivity
 import com.bowlof.lightchecker.R
+import com.bowlof.lightchecker.data.theme.ThemePreferences
+import com.bowlof.lightchecker.domain.model.AppThemeConfig
 import com.bowlof.lightchecker.domain.model.SavedPlace
 import com.bowlof.lightchecker.domain.repository.LocationsRepository
 import com.bowlof.lightchecker.ui.theme.LightCheckerTheme
+import com.bowlof.lightchecker.ui.theme.SyncSystemBarsEffect
+import com.bowlof.lightchecker.ui.theme.isAppDarkTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -54,6 +58,9 @@ class WidgetConfigActivity : ComponentActivity() {
 
     @Inject
     lateinit var locationsRepository: LocationsRepository
+
+    @Inject
+    lateinit var themePreferences: ThemePreferences
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,7 +78,11 @@ class WidgetConfigActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         setContent {
-            LightCheckerTheme {
+            val themeConfig by themePreferences.themeConfig
+                .collectAsStateWithLifecycle(initialValue = AppThemeConfig())
+            SyncSystemBarsEffect(darkTheme = isAppDarkTheme(themeConfig.mode))
+
+            LightCheckerTheme(themeConfig = themeConfig) {
                 val places by locationsRepository.observeSavedPlaces()
                     .collectAsStateWithLifecycle(initialValue = null)
                 val scope = rememberCoroutineScope()
