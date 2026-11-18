@@ -22,18 +22,23 @@ jobs:
 
       - uses: actions/setup-node@v5
         with:
-          # Match the deployed Functions runtime (Node 20).
-          node-version: "20"
-          cache: 'npm'
-          cache-dependency-path: LightChecker/functions/package-lock.json
+          node-version: "24"
+
+      - name: Cache functions node_modules
+        id: cache-node-modules
+        uses: actions/cache@v4
+        with:
+          path: LightChecker/functions/node_modules
+          key: ${{ runner.os }}-${{ runner.arch }}-fn-nm-node24-${{ hashFiles('LightChecker/functions/package-lock.json') }}
 
       - name: Install dependencies
+        if: steps.cache-node-modules.outputs.cache-hit != 'true'
         working-directory: LightChecker/functions
         run: npm ci
 
       - name: Build TypeScript
         working-directory: LightChecker/functions
-        run: npx tsc
+        run: npm run build
 
       - name: Write Firebase credentials
         env:

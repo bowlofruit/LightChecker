@@ -2,12 +2,18 @@ name: LightChecker Functions
 
 on:
   push:
+    branches: [main]
     paths:
       - "LightChecker/functions/**"
       - ".github/workflows/functions-ci.yml"
   pull_request:
     paths:
       - "LightChecker/functions/**"
+      - ".github/workflows/functions-ci.yml"
+
+concurrency:
+  group: functions-ci-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   ci:
@@ -17,13 +23,27 @@ jobs:
         working-directory: LightChecker/functions
     steps:
       - uses: actions/checkout@v5
+
       - uses: actions/setup-node@v5
         with:
-          # Match the deployed Functions runtime (Node 20), not a newer major.
-          node-version: "20"
-          cache: npm
-          cache-dependency-path: LightChecker/functions/package-lock.json
-      - run: npm ci
-      - run: npm run build
-      - run: npm run lint
-      - run: npm test
+          node-version: "24"
+
+      - name: Cache functions node_modules
+        id: cache-node-modules
+        uses: actions/cache@v4
+        with:
+          path: LightChecker/functions/node_modules
+          key: ${{ runner.os }}-${{ runner.arch }}-fn-nm-node24-${{ hashFiles('LightChecker/functions/package-lock.json') }}
+
+      - name: Install dependencies
+        if: steps.cache-node-modules.outputs.cache-hit != 'true'
+        run: npm ci
+
+      - name: Build TypeScript
+        run: npm run build
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Run tests
+        run: node --test test/*.cjs
