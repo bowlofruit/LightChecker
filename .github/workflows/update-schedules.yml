@@ -47,10 +47,19 @@ jobs:
         run: printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > /tmp/firebase-sa.json
 
       - name: Run schedule update
-        working-directory: LightChecker/functions
-        env:
-          GOOGLE_APPLICATION_CREDENTIALS: /tmp/firebase-sa.json
-        run: node scripts/populate-firestore.cjs
+     	id: populate
+     	working-directory: LightChecker/functions
+     	env:
+       	  GOOGLE_APPLICATION_CREDENTIALS: /tmp/firebase-sa.json
+       	  FORCE_API_EXPORT: ${{ github.event_name == 'workflow_dispatch' }}
+     	run: node scripts/populate-firestore.cjs
+
+      -	name: Deploy static JSON API to Firebase Hosting
+     	if: steps.populate.outputs.deploy_hosting == 'true'
+     	working-directory: LightChecker
+     	env:
+       	  GOOGLE_APPLICATION_CREDENTIALS: /tmp/firebase-sa.json
+     	run: npx --yes firebase-tools deploy --only hosting --project lightchecker-ebe94 --non-interactive
 
       - name: Cleanup credentials
         if: always()
