@@ -22,7 +22,16 @@ import {
 } from "./parsers/lvivTelegramParser";
 import { withOcrWorker, type OcrRecognizeFn } from "./parsers/ocrImage";
 import { applyScheduleUpdate } from "./schedulePipeline";
-import { cherkasySchedulePostFingerprint } from "./telegramSourceFingerprints";
+import { pickKharkivScheduleMessage } from "./kharkivPostDate";
+import {
+  extractKharkivMessagesFromHtml,
+  fetchKharkivChannelHtml,
+  parseAllKharkivQueues,
+} from "./parsers/kharkivTelegramParser";
+import {
+  cherkasySchedulePostFingerprint,
+  kharkivSchedulePostFingerprint,
+} from "./telegramSourceFingerprints";
 
 export const META_COLLECTION = "populate_meta";
 export const META_DOC_ID = "telegram_sources";
@@ -82,11 +91,13 @@ export async function updateAllCities(
   const prevFp = await loadSourceFingerprints(db);
   const newFingerprints: Record<string, string> = {};
 
-  const [cherkasyFetch, dtekFetch, lvivFetch] = await Promise.allSettled([
-    fetchCherkasyChannelHtml(),
-    fetchDtekChannelHtml(),
-    fetchLvivChannelHtml(),
-  ]);
+  const [cherkasyFetch, dtekFetch, lvivFetch, kharkivFetch] =
+      await Promise.allSettled([
+        fetchCherkasyChannelHtml(),
+        fetchDtekChannelHtml(),
+        fetchLvivChannelHtml(),
+        fetchKharkivChannelHtml(),
+      ]);
 
   const dtekCities = [
     { regionId: "kyiv", label: "Kyiv" },
@@ -171,6 +182,28 @@ export async function updateAllCities(
           queuesUpdated: 0,
           queuesSkipped: 0,
           error: String(lvivFetch.reason),
+        }),
+      );
+    }
+    if (kharkivFetch.status === "fulfilled") {
+      tasks.push(
+        processKharkivFromHtml(
+          db,
+          messaging,
+          day,
+          kharkivFetch.value,
+          prevFp,
+          newFingerprints,
+        ),
+      );
+    } else {
+      logger.error("kharkiv_fetch_error", kharkivFetch.reason);
+      tasks.push(
+        Promise.resolve({
+          regionId: "kharkiv",
+          queuesUpdated: 0,
+          queuesSkipped: 0,
+          error: String(kharkivFetch.reason),
         }),
       );
     }
@@ -356,6 +389,69 @@ async function processLvivFromHtml(
     logger.error("lviv_error", e);
     return {
       regionId: "lviv",
+      queuesUpdated: 0,
+      queuesSkipped: 0,
+      error: String(e),
+    };
+  }
+}
+
+async function processKharkivFromHtml(
+  db: Firestore,
+  messaging: Messaging,
+  day: number,
+  html: string,
+  prevFp: Record<string, unknown>,
+  newFingerprints: Record<string, string>,
+): Promise<CityResult> {
+  try {
+    const fp = kharkivSchedulePostFingerprint(html);
+    if (fp && prevFp.kharkiv === fp) {
+      logger.info("kharkiv_fingerprint_skip", { fp });
+      return {
+        regionId: "kharkiv",
+        queuesUpdated: 0,
+        queuesSkipped: 0,
+        skippedByFingerprint: true,
+      };
+    }
+
+    const messages = extractKharkivMessagesFromHtml(html);
+    const picked = pickKharkivScheduleMessage(messages);
+    if (!picked) {
+      return {
+        regionId: "kharkiv",
+        queuesUpdated: 0,
+        queuesSkipped: 0,
+        error: "no schedule found",
+      };
+    }
+
+    const { text: scheduleMsg, dayYyyymmdd: dayForKharkiv } = picked;
+    const allQueues = parseAllKharkivQueues(scheduleMsg);
+    if (allQueues.size === 0) {
+      return { regionId: "kharkiv", queuesUpdated: 0, queuesSkipped: 0 };
+    }
+
+    const { updated, skipped } = await writeCityQueues(
+      db,
+      messaging,
+      "kharkiv",
+      dayForKharkiv,
+      allQueues,
+    );
+
+    if (fp) newFingerprints.kharkiv = fp;
+    logger.info("kharkiv_done", { updated, skipped });
+    return {
+      regionId: "kharkiv",
+      queuesUpdated: updated,
+      queuesSkipped: skipped,
+    };
+  } catch (e) {
+    logger.error("kharkiv_error", e);
+    return {
+      regionId: "kharkiv",
       queuesUpdated: 0,
       queuesSkipped: 0,
       error: String(e),

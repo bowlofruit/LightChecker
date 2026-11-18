@@ -5,6 +5,7 @@ import { OcrImageParser } from "./ocrImageParser";
 import { CherkasyTelegramParser } from "./cherkasyTelegramParser";
 import { DtekTelegramParser } from "./dtekTelegramParser";
 import { LvivTelegramParser } from "./lvivTelegramParser";
+import { KharkivTelegramParser } from "./kharkivTelegramParser";
 
 const parsers: Record<string, ScheduleParser> = {
   regex: new RegexTimeParser(),
@@ -15,6 +16,7 @@ const parsers: Record<string, ScheduleParser> = {
   dtek_odesa: new DtekTelegramParser("odesa"),
   dtek_dnipro: new DtekTelegramParser("dnipro"),
   lviv_telegram: new LvivTelegramParser(),
+  kharkiv_telegram: new KharkivTelegramParser(),
 };
 
 export function getParser(name: string): ScheduleParser {

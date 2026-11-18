@@ -90,6 +90,24 @@
         { "queueId": "6.1", "displayName": "Черга 6.1", "regionId": "dnipro" },
         { "queueId": "6.2", "displayName": "Черга 6.2", "regionId": "dnipro" }
       ]
+    },
+    {
+      "cityId": "kharkiv",
+      "displayName": "Харків",
+      "queues": [
+        { "queueId": "1.1", "displayName": "Черга 1.1", "regionId": "kharkiv" },
+        { "queueId": "1.2", "displayName": "Черга 1.2", "regionId": "kharkiv" },
+        { "queueId": "2.1", "displayName": "Черга 2.1", "regionId": "kharkiv" },
+        { "queueId": "2.2", "displayName": "Черга 2.2", "regionId": "kharkiv" },
+        { "queueId": "3.1", "displayName": "Черга 3.1", "regionId": "kharkiv" },
+        { "queueId": "3.2", "displayName": "Черга 3.2", "regionId": "kharkiv" },
+        { "queueId": "4.1", "displayName": "Черга 4.1", "regionId": "kharkiv" },
+        { "queueId": "4.2", "displayName": "Черга 4.2", "regionId": "kharkiv" },
+        { "queueId": "5.1", "displayName": "Черга 5.1", "regionId": "kharkiv" },
+        { "queueId": "5.2", "displayName": "Черга 5.2", "regionId": "kharkiv" },
+        { "queueId": "6.1", "displayName": "Черга 6.1", "regionId": "kharkiv" },
+        { "queueId": "6.2", "displayName": "Черга 6.2", "regionId": "kharkiv" }
+      ]
     }
   ]
 }

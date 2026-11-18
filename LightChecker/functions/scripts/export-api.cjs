@@ -13,6 +13,14 @@ function toIsoDate(yyyymmdd) {
   return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
 }
 
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function formatDayEntry(dayKey, entry) {
   const flat = Array.isArray(entry.s) ? entry.s : [];
   const slotsMinutes = [];
@@ -102,13 +110,43 @@ async function exportStaticApi(db) {
 
   fs.writeFileSync(
     path.join(apiDir, "all.json"),
-    JSON.stringify({ generatedAt, timezone: "Europe/Kyiv", regions: allRegions }, null, 2),
+    JSON.stringify(
+      { generatedAt, timezone: "Europe/Kyiv", regions: allRegions },
+      null,
+      2,
+    ),
     "utf8",
   );
 
+  const cityLinksHtml = citiesIndex
+    .map(
+      (c) =>
+        `<li><a href="${escapeHtml(c.endpoint)}">${escapeHtml(c.displayName)}</a> — <code>${escapeHtml(c.endpoint)}</code></li>`,
+    )
+    .join("\n      ");
+
   fs.writeFileSync(
     path.join(outRoot, "index.html"),
-    `<!doctype html><html lang="uk"><meta charset="utf-8"><title>LightChecker API</title><body><h1>LightChecker Static JSON API</h1><ul><li><a href="/api/v1/cities.json">/api/v1/cities.json</a></li><li><a href="/api/v1/all.json">/api/v1/all.json</a></li></ul></body></html>\n`,
+    `<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LightChecker API</title>
+</head>
+<body>
+  <h1>LightChecker Static JSON API</h1>
+  <h2>Загальні</h2>
+  <ul>
+    <li><a href="/api/v1/cities.json">/api/v1/cities.json</a></li>
+    <li><a href="/api/v1/all.json">/api/v1/all.json</a></li>
+  </ul>
+  <h2>По містах</h2>
+  <ul>
+      ${cityLinksHtml}
+  </ul>
+</body>
+</html>\n`,
     "utf8",
   );
 
