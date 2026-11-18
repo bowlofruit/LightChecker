@@ -17,6 +17,9 @@ interface OutageSlotDao {
     )
     fun observeSlots(r: String, q: String, d: Long): Flow<List<OutageSlotEntity>>
 
+    @Query("SELECT * FROM outage_slots WHERE effective_date_yyyymmdd = :d")
+    suspend fun getAllSlotsForDay(d: Long): List<OutageSlotEntity>
+
     @Query(
         """
         DELETE FROM outage_slots

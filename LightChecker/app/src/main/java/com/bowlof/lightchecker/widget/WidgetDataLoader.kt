@@ -15,12 +15,15 @@ import com.bowlof.lightchecker.domain.time.KyivTime
 import com.bowlof.lightchecker.presentation.util.DemoSchedulePreview
 import com.bowlof.lightchecker.presentation.util.OutageIntervalFormatter
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.time.ZonedDateTime
+import kotlin.time.Duration.Companion.milliseconds
 
 internal enum class SlotState {
     ACTIVE,
@@ -93,19 +96,50 @@ internal class WidgetDataLoader(
             } else {
                 db.outageSlotDao()
                     .observeSlots(place.regionId, place.queueId, targetDay)
-                    .map { slots ->
-                        buildWidgetData(
-                            place = place,
-                            dayLabelFull = dayLabelFull,
-                            dayLabelShort = dayLabelShort,
-                            showTomorrow = showTomorrow,
-                            slots = slots,
-                            demoSchedule = demoSchedule,
-                            themeConfig = themeConfig,
-                        )
+                    .flatMapLatest { slots ->
+                        slotBoundaryTickerFlow(slots, demoSchedule, showTomorrow).map {
+                            buildWidgetData(
+                                place = place,
+                                dayLabelFull = dayLabelFull,
+                                dayLabelShort = dayLabelShort,
+                                showTomorrow = showTomorrow,
+                                slots = slots,
+                                demoSchedule = demoSchedule,
+                                themeConfig = themeConfig,
+                            )
+                        }
                     }
             }
         }
+    }
+
+    private fun slotBoundaryTickerFlow(
+        slots: List<OutageSlotEntity>,
+        demoSchedule: Boolean,
+        showTomorrow: Boolean,
+    ): Flow<Unit> = flow {
+        emit(Unit)
+        if (showTomorrow || demoSchedule) return@flow
+        while (true) {
+            delay(millisUntilNextSlotBoundary(slots).milliseconds)
+            emit(Unit)
+        }
+    }
+
+    private fun millisUntilNextSlotBoundary(slots: List<OutageSlotEntity>): Long {
+        val now = ZonedDateTime.now(KyivTime.zone)
+        val nowMinute = now.hour * 60 + now.minute
+        val nextMinute = slots
+            .flatMap { listOf(it.startMinute, it.endMinute) }
+            .filter { it > nowMinute && it < MINUTES_PER_DAY }
+            .minOrNull()
+            ?: MINUTES_PER_DAY
+        val targetTime = now.toLocalDate()
+            .atStartOfDay(KyivTime.zone)
+            .plusMinutes(nextMinute.toLong())
+            .plusSeconds(1)
+        return (targetTime.toInstant().toEpochMilli() - now.toInstant().toEpochMilli())
+            .coerceAtLeast(1_000L)
     }
 
     private fun resolveTargetPlace(
@@ -181,5 +215,9 @@ internal class WidgetDataLoader(
             nowMinute >= endMinute -> SlotState.PAST
             else -> SlotState.UPCOMING
         }
+    }
+
+    private companion object {
+        const val MINUTES_PER_DAY = 24 * 60
     }
 }

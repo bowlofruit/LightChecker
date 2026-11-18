@@ -3,7 +3,13 @@ package com.bowlof.lightchecker
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.SystemClock
+import androidx.core.content.ContextCompat
+import androidx.glance.appwidget.updateAll
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.BackoffPolicy
 import androidx.work.Configuration
@@ -13,6 +19,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.bowlof.lightchecker.data.messaging.FirebaseTopicManager
+import com.bowlof.lightchecker.widget.OutageGlanceAppWidget
 import com.bowlof.lightchecker.work.PeriodicSyncWorker
 import com.google.firebase.FirebaseApp
 import com.google.firebase.crashlytics.FirebaseCrashlytics
@@ -37,6 +44,16 @@ class LightCheckerApplication : Application(), Configuration.Provider {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private val unlockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != Intent.ACTION_USER_PRESENT) return
+            appScope.launch {
+                runCatching { OutageGlanceAppWidget().updateAll(context) }
+                    .onFailure { Timber.w(it, "widget update on unlock") }
+            }
+        }
+    }
+
     override fun onCreate() {
         StartupMetrics.markProcessStartIfUnset()
         super.onCreate()
@@ -49,6 +66,7 @@ class LightCheckerApplication : Application(), Configuration.Provider {
         }
         createNotificationChannel()
         schedulePeriodicSync()
+        registerUnlockReceiver()
         appScope.launch {
             runCatching {
                 if (FirebaseApp.getApps(this@LightCheckerApplication).isNotEmpty()) {
@@ -62,6 +80,16 @@ class LightCheckerApplication : Application(), Configuration.Provider {
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
             .build()
+
+    private fun registerUnlockReceiver() {
+        val filter = IntentFilter(Intent.ACTION_USER_PRESENT)
+        ContextCompat.registerReceiver(
+            this,
+            unlockReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+    }
 
     private fun schedulePeriodicSync() {
         val constraints = Constraints.Builder()

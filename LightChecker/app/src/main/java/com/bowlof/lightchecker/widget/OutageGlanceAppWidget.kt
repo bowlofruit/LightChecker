@@ -32,9 +32,12 @@ class OutageGlanceAppWidget : GlanceAppWidget() {
             context.applicationContext,
             GlanceWidgetEntryPoint::class.java,
         )
+        val db = entry.database()
+        WidgetSlotAlarmScheduler.scheduleNext(context, db)
+
         val loader = WidgetDataLoader(
             context = context,
-            db = entry.database(),
+            db = db,
             prefsDataStore = entry.preferencesDataStore(),
         )
         val fontScale = context.resources.configuration.fontScale
