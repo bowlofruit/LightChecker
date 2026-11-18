@@ -19,7 +19,7 @@ describe("CherkasyTelegramParser", () => {
 
     const parser = new CherkasyTelegramParser("4.1");
     const result = parser.parse(text);
-    assert.deepStrictEqual(result, [[1080, 1200]]); // 18*60=1080, 20*60=1200
+    assert.deepStrictEqual(result, [[1080, 1200]]);
   });
 
   it("parses multiple intervals for same queue", () => {
@@ -68,6 +68,42 @@ describe("parseAllQueues", () => {
     assert.deepStrictEqual(result.get("4.1"), [[1080, 1200]]);
     assert.deepStrictEqual(result.get("4.2"), [[1080, 1200]]);
     assert.deepStrictEqual(result.get("5.1"), [[1200, 1320]]);
+  });
+
+  it("ignores Uman temporary individual schedule section", () => {
+    const text = [
+      "18 листопада у Черкаській області будуть застосовані ГПВ. Зверніть увагу, що для частини споживачів Уманського району діятимуть окремі тимчасові індивідуальні графіки.",
+      "",
+      "🔹 Години відсутності електропостачання по області (крім ВСП «Уманські енергетичні мережі»):",
+      "",
+      "1.1 00:00 - 02:00, 06:00 - 08:00",
+      "1.2 00:00 - 02:00, 06:00 - 08:00",
+      "",
+      "🔹 Тимчасові індивідуальні графіки відключень електроенергії для споживачів ВСП «Уманські енергетичні мережі»:",
+      "",
+      "Години відсутності електропостачання:",
+      "",
+      "1.2 00:00 - 03:00, 06:00 - 09:00",
+      "2.2 00:00 - 03:00, 06:00 - 09:00",
+    ].join("\n");
+
+    const result = parseAllQueues(text);
+    assert.strictEqual(result.size, 2);
+    assert.deepStrictEqual(result.get("1.1"), [
+      [0, 120],
+      [360, 480],
+    ]);
+    assert.deepStrictEqual(result.get("1.2"), [
+      [0, 120],
+      [360, 480],
+    ]);
+    assert.strictEqual(result.has("2.2"), false);
+
+    const single = new CherkasyTelegramParser("1.2").parse(text);
+    assert.deepStrictEqual(single, [
+      [0, 120],
+      [360, 480],
+    ]);
   });
 
   it("returns empty map for no matches", () => {

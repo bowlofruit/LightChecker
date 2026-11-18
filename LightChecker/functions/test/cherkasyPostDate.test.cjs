@@ -50,6 +50,23 @@ describe("pickCherkasyScheduleMessage", () => {
     assert.doesNotMatch(picked.text, /4\.1 22:00/);
   });
 
+  it("ignores Uman-only individual post and keeps oblast schedule post", () => {
+    const oblastPost = [
+      "Графік на 11 квітня.",
+      "🔹 Години відсутності електропостачання по області:",
+      "1.1 00:00 - 02:00",
+    ].join("\n");
+    const umanOnlyPost = [
+      "🔹 Тимчасові індивідуальні графіки відключень електроенергії для споживачів ВСП «Уманські енергетичні мережі»:",
+      "1.2 00:00 - 03:00",
+    ].join("\n");
+    const picked = pickCherkasyScheduleMessage(
+      [oblastPost, umanOnlyPost],
+      KYIV_2026_04_11,
+    );
+    assert.match(picked.text, /1\.1 00:00 - 02:00/);
+  });
+
   it("when only yesterday in feed, returns that post and date", () => {
     const msgApr10 = "на 10 квітня\n\n4.1 22:00 - 24:00";
     const picked = pickCherkasyScheduleMessage([msgApr10], KYIV_2026_04_11);

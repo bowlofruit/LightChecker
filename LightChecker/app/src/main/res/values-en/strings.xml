@@ -2,20 +2,17 @@
     <string name="app_name">LightChecker</string>
 
     <string name="schedule_title">Schedule</string>
-    <string name="schedule_refresh">Refresh</string>
     <string name="schedule_empty_day">No data for selected day. Try refreshing later.</string>
     <string name="schedule_no_outages">No outages for this day.</string>
     <string name="schedule_today">Today</string>
     <string name="schedule_tomorrow">Tomorrow</string>
     <string name="schedule_show_demo_data">Show sample schedule</string>
     <string name="schedule_hide_demo_data">Hide sample schedule</string>
-    <string name="schedule_pull_refresh">Pull to refresh</string>
     <string name="schedule_last_sync">Updated: %1$s</string>
     <string name="schedule_currently_off">Outage in progress, until %1$s</string>
     <string name="schedule_next_off_hours">Outage in %1$d hr %2$d min</string>
     <string name="schedule_next_off_minutes">Outage in %1$d min</string>
     <string name="schedule_all_done">No more outages</string>
-    <string name="schedule_tab_place_cd">Schedule: %1$s, queue %2$s</string>
     <string name="schedule_day_segment_cd">Schedule day: %1$s</string>
     <string name="schedule_add_widget">Add widget</string>
     <string name="schedule_set_widget">Show on widget</string>
@@ -63,7 +60,6 @@
     <string name="err_parse">Invalid schedule data.</string>
     <string name="err_network">Network error.</string>
     <string name="err_unavailable">Service temporarily unavailable.</string>
-    <string name="err_unknown_firestore">Firestore error: %1$s</string>
     <string name="err_unknown">Unknown error.</string>
 
     <string name="notification_channel_name">Schedule updates</string>
@@ -72,5 +68,7 @@
 
     <string name="widget_no_place">Add a place in the app</string>
     <string name="widget_empty_day">@string/schedule_no_outages</string>
-    <string name="widget_tomorrow_label">tomorrow</string>
+    <string name="widget_config_title">Widget place</string>
+    <string name="widget_config_empty">Add at least one place in the app first.</string>
+    <string name="widget_config_open_app">Open app</string>
 </resources>

@@ -12,7 +12,7 @@ import java.util.Locale
  */
 object DateFormatter {
 
-    private val dayMonth = DateTimeFormatter.ofPattern("d MMMM", Locale("uk"))
+    private val dayMonth = DateTimeFormatter.ofPattern("d MMMM", Locale.forLanguageTag("uk"))
 
     fun format(context: Context, yyyymmdd: Long): String {
         val today = KyivTime.todayYyyymmdd()

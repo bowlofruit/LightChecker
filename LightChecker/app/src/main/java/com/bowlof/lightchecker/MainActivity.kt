@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.bowlof.lightchecker.presentation.navigation.BootstrapViewModel
 import com.bowlof.lightchecker.presentation.navigation.LightCheckerNavHost
 import com.bowlof.lightchecker.ui.theme.LightCheckerTheme
 import com.bowlof.lightchecker.work.SyncScheduleWorker
@@ -30,24 +33,34 @@ import timber.log.Timber
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
+    private val bootstrapViewModel: BootstrapViewModel by viewModels()
     private var deepLink by mutableStateOf<DeepLinkArgs?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        splashScreen.setKeepOnScreenCondition {
+            bootstrapViewModel.targetRoute.value == null
+        }
         enableEdgeToEdge()
         deepLink = intent?.toDeepLinkOrNull()
 
         setContent {
             LightCheckerTheme {
                 NotificationPermissionRequestEffect()
-                ReportFullyDrawnAfterFirstFrameEffect()
-                val link = deepLink
-                LightCheckerNavHost(
-                    modifier = Modifier.fillMaxSize(),
-                    deepLinkRegionId = link?.regionId,
-                    deepLinkQueueId = link?.queueId,
-                )
+                val startDestination by bootstrapViewModel.targetRoute.collectAsStateWithLifecycle()
+                val destination = startDestination
+                if (destination != null) {
+                    ReportFullyDrawnAfterFirstFrameEffect()
+                    val link = deepLink
+                    LightCheckerNavHost(
+                        startDestination = destination,
+                        modifier = Modifier.fillMaxSize(),
+                        deepLinkRegionId = link?.regionId,
+                        deepLinkQueueId = link?.queueId,
+                        onDeepLinkConsumed = { deepLink = null },
+                    )
+                }
             }
         }
     }

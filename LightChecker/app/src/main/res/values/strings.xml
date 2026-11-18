@@ -2,20 +2,17 @@
     <string name="app_name">LightChecker</string>
 
     <string name="schedule_title">Графік</string>
-    <string name="schedule_refresh">Оновити</string>
     <string name="schedule_empty_day">Для обраного дня даних ще немає. Спробуйте оновити пізніше.</string>
     <string name="schedule_no_outages">Відключень на цей день немає.</string>
     <string name="schedule_today">Сьогодні</string>
     <string name="schedule_tomorrow">Завтра</string>
     <string name="schedule_show_demo_data">Відобразити тестові дані</string>
     <string name="schedule_hide_demo_data">Приховати тестові дані</string>
-    <string name="schedule_pull_refresh">Потягніть для оновлення</string>
     <string name="schedule_last_sync">Оновлено: %1$s</string>
     <string name="schedule_currently_off">Зараз відключення, до %1$s</string>
     <string name="schedule_next_off_hours">Відключення через %1$d год %2$d хв</string>
     <string name="schedule_next_off_minutes">Відключення через %1$d хв</string>
     <string name="schedule_all_done">Відключень більше немає</string>
-    <string name="schedule_tab_place_cd">Графік: %1$s, черга %2$s</string>
     <string name="schedule_day_segment_cd">День графіка: %1$s</string>
 
     <string name="onboarding_title">Додайте місце</string>
@@ -61,7 +58,6 @@
     <string name="err_parse">Некоректні дані графіка.</string>
     <string name="err_network">Помилка мережі.</string>
     <string name="err_unavailable">Сервіс тимчасово недоступний.</string>
-    <string name="err_unknown_firestore">Помилка Firestore: %1$s</string>
     <string name="err_unknown">Невідома помилка.</string>
 
     <string name="notification_channel_name">Оновлення графіка</string>
@@ -73,5 +69,7 @@
 
     <string name="widget_no_place">Додайте місце в застосунку</string>
     <string name="widget_empty_day">@string/schedule_no_outages</string>
-    <string name="widget_tomorrow_label">завтра</string>
+    <string name="widget_config_title">Місце для віджета</string>
+    <string name="widget_config_empty">Спочатку додайте хоча б одне місце в застосунку.</string>
+    <string name="widget_config_open_app">Відкрити застосунок</string>
 </resources>

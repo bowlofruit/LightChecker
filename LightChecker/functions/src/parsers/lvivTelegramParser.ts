@@ -2,14 +2,12 @@ import { kyivTodayYyyymmdd, kyivTomorrowYyyymmdd } from "../kyivDate";
 import { extractLvivScheduleDayYyyymmdd } from "../lvivGraphicDate";
 import { collectLvivScheduleCandidates } from "../lvivTelegramCandidates";
 import { fetchImage } from "./imageFetch";
-import { ocrImage } from "./ocrImage";
+import { ocrImage, type OcrRecognizeFn } from "./ocrImage";
 import { ScheduleParser } from "./types";
 
-/** Результат парсингу Львова: черги + дата з картинки (ДД.ММ), якщо OCR її знайшов. */
 export type LvivScheduleParseResult = {
   scheduleDayYyyymmdd: number | null;
   queues: Map<string, [number, number][]>;
-  /** Який пост дав прийнятий графік (для логів). */
   usedPostId?: string;
 };
 
@@ -21,31 +19,22 @@ export {
 } from "../lvivTelegramCandidates";
 export type { LvivScheduleCandidate } from "../lvivTelegramCandidates";
 
-/**
- * Parser for Львівобленерго Telegram channel (t.me/lvivoblenergo).
- *
- * Schedule posts have NO text — only an image with a table.
- * Layout: 2 queues per row, each with its own time intervals:
- *   "1.1          1.2"
- *   "Електроенергії немає  Електроенергії немає"
- *   "з 11:30 по 14:00      з 20:00 по 22:00"
- */
 export class LvivTelegramParser implements ScheduleParser {
   parse(_data: string | Buffer): [number, number][] {
     return [];
   }
 
-  async parseChannelAsync(): Promise<LvivScheduleParseResult> {
+  async parseChannelAsync(
+    ocrFn: OcrRecognizeFn = ocrImage,
+  ): Promise<LvivScheduleParseResult> {
     const html = await fetchLvivChannelHtml();
-    return this.parseFromHtml(html);
+    return this.parseFromHtml(html, new Date(), ocrFn);
   }
 
-  /**
-   * OCR від новішого поста: перший графік, у якого дата з картинки — сьогодні або завтра (Kyiv).
-   */
   async parseFromHtml(
     html: string,
     now: Date = new Date(),
+    ocrFn: OcrRecognizeFn = ocrImage,
   ): Promise<LvivScheduleParseResult> {
     const todayN = kyivTodayYyyymmdd(now);
     const tomorrowN = kyivTomorrowYyyymmdd(now);
@@ -59,7 +48,7 @@ export class LvivTelegramParser implements ScheduleParser {
     for (const { postId, imageUrl } of candidates) {
       try {
         const raw = await fetchImage(imageUrl);
-        const text = await ocrImage(raw);
+        const text = await ocrFn(raw);
         const scheduleDayYyyymmdd = extractLvivScheduleDayYyyymmdd(text, now);
         if (scheduleDayYyyymmdd == null) continue;
         if (!allowed.has(String(scheduleDayYyyymmdd))) continue;
@@ -85,13 +74,6 @@ export async function fetchLvivChannelHtml(): Promise<string> {
   return res.text();
 }
 
-/**
- * Parse Lviv schedule text. Each row has 2 queues side by side:
- *   "1.1          1.2"
- *   "Електроенергії немає  Електроенергії немає"
- *   "з 11:30 по 14:00      з 20:00 по 22:00"
- *   (optional extra time line for queues with multiple intervals)
- */
 export function parseLvivScheduleText(
   text: string,
 ): Map<string, [number, number][]> {
@@ -145,8 +127,8 @@ function extractQueueIds(line: string): string[] {
   const ids: string[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(normalized)) !== null) {
-    const major = parseInt(m[1]);
-    const minor = parseInt(m[2]);
+    const major = parseInt(m[1], 10);
+    const minor = parseInt(m[2], 10);
     if (major >= 1 && major <= 6 && minor >= 1 && minor <= 2) {
       ids.push(`${major}.${minor}`);
     }
@@ -165,8 +147,8 @@ function extractTimeRanges(text: string): [number, number][] {
     /з\s*(\d{1,2})[:.:](\d{2})\s*(?:по|до)\s*(\d{1,2})[:.:](\d{2})/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(normalized)) !== null) {
-    const startMin = parseInt(m[1]) * 60 + parseInt(m[2]);
-    const endMin = parseInt(m[3]) * 60 + parseInt(m[4]);
+    const startMin = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+    const endMin = parseInt(m[3], 10) * 60 + parseInt(m[4], 10);
     if (startMin < endMin && endMin <= 1440) {
       results.push([startMin, endMin]);
     }
@@ -190,8 +172,8 @@ function assignByPosition(
     /з\s*(\d{1,2})[:.:](\d{2})\s*(?:по|до)\s*(\d{1,2})[:.:](\d{2})/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(normalized)) !== null) {
-    const startMin = parseInt(m[1]) * 60 + parseInt(m[2]);
-    const endMin = parseInt(m[3]) * 60 + parseInt(m[4]);
+    const startMin = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+    const endMin = parseInt(m[3], 10) * 60 + parseInt(m[4], 10);
     if (startMin >= endMin || endMin > 1440) continue;
 
     const matchCenter = m.index + m[0].length / 2;

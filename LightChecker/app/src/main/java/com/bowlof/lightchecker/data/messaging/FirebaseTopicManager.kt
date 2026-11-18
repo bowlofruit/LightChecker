@@ -10,6 +10,7 @@ import kotlinx.coroutines.tasks.await
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration.Companion.seconds
 
 @Singleton
 class FirebaseTopicManager @Inject constructor(
@@ -36,7 +37,7 @@ class FirebaseTopicManager @Inject constructor(
     }
 
     private suspend fun subscribeWithBackoff(topic: String) {
-        var backoffMs = 1_000L
+        var backoff = 1.seconds
         repeat(4) { attempt ->
             runCatching { messaging.subscribeToTopic(topic).await() }
                 .onSuccess { return }
@@ -44,8 +45,8 @@ class FirebaseTopicManager @Inject constructor(
                     if (attempt == 3) {
                         Timber.w(e, "subscribe failed after retries: %s", topic)
                     } else {
-                        delay(backoffMs)
-                        backoffMs *= 2
+                        delay(backoff)
+                        backoff *= 2
                     }
                 }
         }

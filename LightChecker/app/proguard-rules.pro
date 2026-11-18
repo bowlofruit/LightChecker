@@ -4,22 +4,20 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# Firebase
--keep class com.google.firebase.** { *; }
+# Firebase & Glance ship their own consumer ProGuard rules inside AARs
 -dontwarn com.google.firebase.**
-
-# Room - keep entity classes
--keep class com.bowlof.lightchecker.data.local.db.** { *; }
-
-# Hilt
 -dontwarn dagger.hilt.**
 
-# WorkManager
--keep class com.bowlof.lightchecker.work.** { *; }
+# Room entities (data classes used by Room DAOs)
+-keep class com.bowlof.lightchecker.data.local.db.*Entity { *; }
 
-# Glance widget
--keep class com.bowlof.lightchecker.widget.** { *; }
--keep class androidx.glance.** { *; }
+# WorkManager workers instantiated via HiltWorkerFactory
+-keep class com.bowlof.lightchecker.work.SyncScheduleWorker { *; }
+-keep class com.bowlof.lightchecker.work.PeriodicSyncWorker { *; }
+
+# Glance widget receiver & entry point
+-keep class com.bowlof.lightchecker.widget.OutageWidgetReceiver { *; }
+-keep class com.bowlof.lightchecker.widget.OutageGlanceAppWidget { *; }
 
 # Firestore DTOs
 -keep class com.bowlof.lightchecker.data.remote.dto.** { *; }

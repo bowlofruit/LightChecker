@@ -9,13 +9,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
@@ -35,7 +34,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -52,7 +52,7 @@ fun OnboardingRoute(
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
+    val resources = LocalResources.current
 
     LaunchedEffect(ui.locationHint) {
         val hint = ui.locationHint ?: return@LaunchedEffect
@@ -62,7 +62,7 @@ fun OnboardingRoute(
 
     LaunchedEffect(ui.duplicateMessage) {
         val name = ui.duplicateMessage ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(context.getString(R.string.onboarding_duplicate, name))
+        snackbarHostState.showSnackbar(resources.getString(R.string.onboarding_duplicate, name))
     }
 
     Scaffold(
@@ -102,7 +102,7 @@ fun OnboardingRoute(
                         if (city == null || queue == null) {
                             scope.launch {
                                 snackbarHostState.showSnackbar(
-                                    context.getString(R.string.onboarding_pick_city_queue),
+                                    resources.getString(R.string.onboarding_pick_city_queue),
                                 )
                             }
                         } else {
@@ -151,7 +151,7 @@ private fun OnboardingContent(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Icon(
-                Icons.Default.MyLocation,
+                painter = painterResource(R.drawable.ic_my_location),
                 contentDescription = null,
                 modifier = Modifier.padding(end = 8.dp),
             )
@@ -162,7 +162,7 @@ private fun OnboardingContent(
             OutlinedTextField(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .menuAnchor(),
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                 readOnly = true,
                 value = city.displayName,
                 onValueChange = {},
@@ -192,7 +192,7 @@ private fun OnboardingContent(
                 OutlinedTextField(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .menuAnchor(),
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                     readOnly = true,
                     value = q.displayName,
                     onValueChange = {},

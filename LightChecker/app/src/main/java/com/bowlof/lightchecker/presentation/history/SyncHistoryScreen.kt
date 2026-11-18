@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -16,8 +15,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,7 +55,7 @@ fun SyncHistoryRoute(
     ) { padding ->
         if (entries.isEmpty()) {
             EmptyStateBox(
-                icon = Icons.Outlined.History,
+                icon = ImageVector.vectorResource(R.drawable.ic_history),
                 message = stringResource(R.string.history_empty),
                 modifier = Modifier
                     .fillMaxSize()
@@ -76,8 +78,11 @@ fun SyncHistoryRoute(
 
 @Composable
 private fun HistoryRow(entry: SyncHistoryRecord) {
-    val timeText = DateTimeFormatter.ofPattern("dd.MM HH:mm")
-        .format(Instant.ofEpochMilli(entry.syncedAtEpochMillis).atZone(KYIV_ZONE))
+    val timeText = remember(entry.syncedAtEpochMillis) {
+        HISTORY_TIME_FMT.format(
+            Instant.ofEpochMilli(entry.syncedAtEpochMillis).atZone(KYIV_ZONE),
+        )
+    }
 
     val versionText = if (entry.oldVersion != null) {
         stringResource(R.string.history_version, entry.oldVersion, entry.newVersion)
@@ -93,3 +98,4 @@ private fun HistoryRow(entry: SyncHistoryRecord) {
 }
 
 private val KYIV_ZONE = ZoneId.of("Europe/Kyiv")
+private val HISTORY_TIME_FMT = DateTimeFormatter.ofPattern("dd.MM HH:mm")

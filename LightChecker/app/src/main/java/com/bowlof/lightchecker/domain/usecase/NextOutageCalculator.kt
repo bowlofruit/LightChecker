@@ -25,14 +25,14 @@ object NextOutageCalculator {
     fun calculate(intervals: List<OutageInterval>, nowMinute: Int): OutageStatus {
         if (intervals.isEmpty()) return OutageStatus.NoData
 
-        for (interval in intervals) {
-            if (nowMinute in interval.startMinute until interval.endMinute) {
-                return OutageStatus.CurrentlyOff(endsAtMinute = interval.endMinute)
+        for ((startMinute, endMinute) in intervals) {
+            if (nowMinute in startMinute until endMinute) {
+                return OutageStatus.CurrentlyOff(endsAtMinute = endMinute)
             }
-            if (nowMinute < interval.startMinute) {
+            if (nowMinute < startMinute) {
                 return OutageStatus.NextOff(
-                    minutesUntil = interval.startMinute - nowMinute,
-                    startsAtMinute = interval.startMinute,
+                    minutesUntil = startMinute - nowMinute,
+                    startsAtMinute = startMinute,
                 )
             }
         }

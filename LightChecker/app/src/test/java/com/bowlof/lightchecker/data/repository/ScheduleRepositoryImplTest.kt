@@ -13,6 +13,8 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,7 +51,7 @@ class ScheduleRepositoryImplTest {
             FirestoreScheduleDto(1, 1L, today, listOf(0, 60), null),
             FirestoreScheduleDto(1, 1L, tomorrow, listOf(120, 180), null),
         )
-        repo.refreshSchedule("reg1", "q1")
+        assertTrue(repo.refreshSchedule("reg1", "q1"))
         assertEquals(1, db.outageSlotDao().getSlots("reg1", "q1", today).size)
         assertEquals(1, db.outageSlotDao().getSlots("reg1", "q1", tomorrow).size)
     }
@@ -61,8 +63,8 @@ class ScheduleRepositoryImplTest {
             listOf(FirestoreScheduleDto(1, 1L, today, listOf(0, 60), null)),
             listOf(FirestoreScheduleDto(1, 2L, today, listOf(300, 360), null)),
         )
-        repo.refreshSchedule("reg1", "q1")
-        repo.refreshSchedule("reg1", "q1")
+        assertTrue(repo.refreshSchedule("reg1", "q1"))
+        assertTrue(repo.refreshSchedule("reg1", "q1"))
         val slots = db.outageSlotDao().getSlots("reg1", "q1", today)
         assertEquals(1, slots.size)
         assertEquals(300, slots.first().startMinute)
@@ -70,15 +72,41 @@ class ScheduleRepositoryImplTest {
     }
 
     @Test
+    fun `refreshSchedule returns false when version and slots are unchanged`() = runTest {
+        val today = KyivTime.todayYyyymmdd()
+        coEvery { remote.fetchSchedules(any()) } returns listOf(
+            FirestoreScheduleDto(1, 5L, today, listOf(0, 60), null),
+        )
+        assertTrue(repo.refreshSchedule("reg1", "q1"))
+        assertFalse(repo.refreshSchedule("reg1", "q1"))
+    }
+
+    @Test
     fun `syncIfNewerVersion skips fetch when meta version matches`() = runTest {
         val today = KyivTime.todayYyyymmdd()
         coEvery { remote.fetchSchedules(any()) } returns
-            listOf(FirestoreScheduleDto(1, 5L, today, listOf(0, 30), null))
+                listOf(FirestoreScheduleDto(1, 5L, today, listOf(0, 30), null))
         repo.refreshSchedule("r", "q")
         coEvery { remote.fetchSchedules(any()) } returns
-            listOf(FirestoreScheduleDto(1, 99L, today, listOf(30, 60), null))
-        repo.syncIfNewerVersion("r", "q", 5L, today)
+                listOf(FirestoreScheduleDto(1, 99L, today, listOf(30, 60), null))
+        assertFalse(repo.syncIfNewerVersion("r", "q", 5L, today))
         assertEquals(0, db.outageSlotDao().getSlots("r", "q", today).first().startMinute)
         coVerify(exactly = 1) { remote.fetchSchedules(any()) }
+    }
+
+    @Test
+    fun `refreshSchedules deduplicates pairs and fetches in parallel`() = runTest {
+        val today = KyivTime.todayYyyymmdd()
+        coEvery { remote.fetchSchedules("r1__q1") } returns
+                listOf(FirestoreScheduleDto(1, 1L, today, listOf(0, 60), null))
+        coEvery { remote.fetchSchedules("r2__q2") } returns
+                listOf(FirestoreScheduleDto(1, 1L, today, listOf(120, 180), null))
+
+        val changed = repo.refreshSchedules(
+            listOf("r1" to "q1", "r1" to "q1", "r2" to "q2"),
+        )
+        assertTrue(changed)
+        coVerify(exactly = 1) { remote.fetchSchedules("r1__q1") }
+        coVerify(exactly = 1) { remote.fetchSchedules("r2__q2") }
     }
 }

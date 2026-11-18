@@ -38,5 +38,5 @@ interface OutageSlotDao {
     suspend fun getSlots(r: String, q: String, d: Long): List<OutageSlotEntity>
 
     @Query("DELETE FROM outage_slots WHERE effective_date_yyyymmdd < :cutoff")
-    suspend fun deleteOlderThan(cutoff: Long)
+    suspend fun deleteOlderThan(cutoff: Long): Int
 }

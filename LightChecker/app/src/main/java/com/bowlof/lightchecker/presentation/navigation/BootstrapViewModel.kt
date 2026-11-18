@@ -18,7 +18,7 @@ class BootstrapViewModel @Inject constructor(
         .map { count -> if (count > 0) NavRoutes.SCHEDULE else NavRoutes.ONBOARDING }
         .stateIn(
             scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
+            started = SharingStarted.Eagerly,
             initialValue = null,
         )
 }

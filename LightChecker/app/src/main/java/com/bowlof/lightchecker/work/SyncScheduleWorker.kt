@@ -5,10 +5,10 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.glance.appwidget.updateAll
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -17,7 +17,6 @@ import com.bowlof.lightchecker.MainActivity
 import com.bowlof.lightchecker.R
 import com.bowlof.lightchecker.data.local.db.LightCheckerDatabase
 import com.bowlof.lightchecker.domain.repository.ScheduleRepository
-import com.bowlof.lightchecker.widget.OutageGlanceAppWidget
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import timber.log.Timber
@@ -36,9 +35,10 @@ class SyncScheduleWorker @AssistedInject constructor(
         val v = inputData.getString(KEY_VERSION)?.toLongOrNull()
         val d = inputData.getString(KEY_DAY)?.toLongOrNull()
         return try {
-            scheduleRepository.syncIfNewerVersion(r, q, v, d)
-            runCatching { OutageGlanceAppWidget().updateAll(applicationContext) }
-            showNotificationIfAllowed(r, q)
+            val changed = scheduleRepository.syncIfNewerVersion(r, q, v, d)
+            if (changed) {
+                showNotificationIfAllowed(r, q)
+            }
             Result.success()
         } catch (e: Exception) {
             Timber.w(e, "SyncScheduleWorker attempt=%s", runAttemptCount)
@@ -47,7 +47,14 @@ class SyncScheduleWorker @AssistedInject constructor(
     }
 
     private suspend fun showNotificationIfAllowed(regionId: String, queueId: String) {
-        if (!hasNotificationPermission()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                applicationContext,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
 
         val place = database.savedLocationDao().getAllSnapshot()
             .find { it.regionId == regionId && it.queueId == queueId }
@@ -87,12 +94,6 @@ class SyncScheduleWorker @AssistedInject constructor(
                 .notify(NOTIFICATION_ID_BASE + place.id.toInt(), notification)
         }
     }
-
-    private fun hasNotificationPermission(): Boolean =
-        ContextCompat.checkSelfPermission(
-            applicationContext,
-            Manifest.permission.POST_NOTIFICATIONS,
-        ) == PackageManager.PERMISSION_GRANTED
 
     companion object {
         const val KEY_REGION = "r"

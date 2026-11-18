@@ -1,8 +1,10 @@
 package com.bowlof.lightchecker.presentation.schedule
 
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,14 +15,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Widgets
-import androidx.compose.material.icons.outlined.AddLocationAlt
-import androidx.compose.material.icons.outlined.EventBusy
-import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FloatingActionButton
@@ -46,9 +45,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -57,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bowlof.lightchecker.BuildConfig
 import com.bowlof.lightchecker.R
 import com.bowlof.lightchecker.domain.model.OutageInterval
+import com.bowlof.lightchecker.domain.model.SavedPlace
 import com.bowlof.lightchecker.domain.model.SelectedScheduleDay
 import com.bowlof.lightchecker.domain.time.KyivTime
 import com.bowlof.lightchecker.domain.usecase.NextOutageCalculator
@@ -65,6 +69,7 @@ import com.bowlof.lightchecker.presentation.util.EmptyStateBox
 import com.bowlof.lightchecker.widget.OutageWidgetReceiver
 import kotlinx.coroutines.delay
 import java.time.ZonedDateTime
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,6 +85,11 @@ fun ScheduleRoute(
     }
 
     val settingsCd = stringResource(R.string.nav_settings_content_desc)
+    val selectedPlace = if (ui.places.isNotEmpty()) {
+        ui.places[ui.selectedTabIndex.coerceIn(0, ui.places.lastIndex)]
+    } else {
+        null
+    }
 
     PullToRefreshBox(
         isRefreshing = ui.isRefreshing,
@@ -105,9 +115,12 @@ fun ScheduleRoute(
             floatingActionButton = {
                 val context = LocalContext.current
                 FloatingActionButton(
-                    onClick = { requestPinWidget(context) },
+                    onClick = { requestPinWidget(context, selectedPlace) },
                 ) {
-                    Icon(Icons.Default.Widgets, contentDescription = stringResource(R.string.schedule_add_widget))
+                    Icon(
+                        painter = painterResource(R.drawable.ic_widgets),
+                        contentDescription = stringResource(R.string.schedule_add_widget),
+                    )
                 }
             },
         ) { padding ->
@@ -116,16 +129,14 @@ fun ScheduleRoute(
                     .fillMaxSize()
                     .padding(padding),
             ) {
-                if (ui.places.size > 1) {
+                if (ui.places.size > 1 && selectedPlace != null) {
                     var placeDropdownExpanded by remember { mutableStateOf(false) }
-                    val safeIndex = ui.selectedTabIndex.coerceIn(0, ui.places.lastIndex)
-                    val selectedPlace = ui.places[safeIndex]
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ExposedDropdownMenuBox(
                             expanded = placeDropdownExpanded,
@@ -135,7 +146,7 @@ fun ScheduleRoute(
                             OutlinedTextField(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .menuAnchor(),
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                                 readOnly = true,
                                 value = "${selectedPlace.cityDisplayName} · ${selectedPlace.queueDisplayName}",
                                 onValueChange = {},
@@ -163,7 +174,7 @@ fun ScheduleRoute(
                             enabled = !selectedPlace.isWidgetPrimary,
                         ) {
                             Icon(
-                                Icons.Default.Widgets,
+                                painter = painterResource(R.drawable.ic_widgets),
                                 contentDescription = stringResource(R.string.schedule_set_widget),
                                 tint = if (selectedPlace.isWidgetPrimary) {
                                     MaterialTheme.colorScheme.primary
@@ -249,7 +260,7 @@ private fun ScheduleDayContent(
     when {
         ui.places.isEmpty() -> {
             EmptyStateBox(
-                icon = Icons.Outlined.AddLocationAlt,
+                icon = ImageVector.vectorResource(R.drawable.ic_add_location_alt),
                 message = stringResource(R.string.onboarding_pick_city_queue),
                 actionLabel = stringResource(R.string.settings_add_place),
                 onAction = onOpenSettings,
@@ -259,7 +270,7 @@ private fun ScheduleDayContent(
 
         !ui.hasDataForSelectedDay && ui.intervalLines.isEmpty() -> {
             EmptyStateBox(
-                icon = Icons.Outlined.EventBusy,
+                icon = ImageVector.vectorResource(R.drawable.ic_event_busy),
                 message = stringResource(R.string.schedule_empty_day),
                 modifier = Modifier.padding(32.dp),
             )
@@ -281,7 +292,7 @@ private fun ScheduleDayContent(
 
         else -> {
             EmptyStateBox(
-                icon = Icons.Outlined.LightMode,
+                icon = ImageVector.vectorResource(R.drawable.ic_light_mode),
                 message = stringResource(R.string.schedule_no_outages),
                 modifier = Modifier.padding(32.dp),
             )
@@ -295,15 +306,16 @@ private fun CountdownBanner(
     modifier: Modifier = Modifier,
 ) {
     var tick by remember { mutableIntStateOf(0) }
+    val kyivNow = remember(tick) { ZonedDateTime.now(KyivTime.zone) }
+
     LaunchedEffect(tick) {
-        delay(60_000)
+        val delayMs = ((60 - kyivNow.second) * 1000L - kyivNow.nano / 1_000_000L)
+            .coerceAtLeast(1_000L)
+        delay(delayMs.milliseconds)
         tick++
     }
 
-    val now = remember(tick) {
-        val kyivNow = ZonedDateTime.now(KyivTime.zone)
-        kyivNow.hour * 60 + kyivNow.minute
-    }
+    val now = kyivNow.hour * 60 + kyivNow.minute
     val status = remember(intervals, now) {
         NextOutageCalculator.calculate(intervals, now)
     }
@@ -347,11 +359,28 @@ private fun CountdownBanner(
     }
 }
 
-/** Ask the launcher to pin the outage widget (no-op if the launcher doesn't support pinning). */
-private fun requestPinWidget(context: Context) {
+/** Ask the launcher to pin a widget pre-bound to [selectedPlace]. */
+private fun requestPinWidget(context: Context, selectedPlace: SavedPlace?) {
     val appWidgetManager = AppWidgetManager.getInstance(context)
     val provider = ComponentName(context, OutageWidgetReceiver::class.java)
-    if (appWidgetManager.isRequestPinAppWidgetSupported) {
-        appWidgetManager.requestPinAppWidget(provider, null, null)
+    if (!appWidgetManager.isRequestPinAppWidgetSupported) return
+
+    val callbackIntent = if (selectedPlace != null) {
+        val intent = Intent(context, OutageWidgetReceiver::class.java).apply {
+            action = OutageWidgetReceiver.ACTION_WIDGET_PINNED
+            putExtra(OutageWidgetReceiver.EXTRA_REGION_ID, selectedPlace.regionId)
+            putExtra(OutageWidgetReceiver.EXTRA_QUEUE_ID, selectedPlace.queueId)
+        }
+        val requestCode = (selectedPlace.regionId + selectedPlace.queueId).hashCode()
+        PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+        )
+    } else {
+        null
     }
+
+    appWidgetManager.requestPinAppWidget(provider, null, callbackIntent)
 }

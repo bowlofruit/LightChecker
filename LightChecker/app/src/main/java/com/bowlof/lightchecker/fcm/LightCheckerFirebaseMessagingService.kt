@@ -15,6 +15,10 @@ import java.util.concurrent.TimeUnit
 
 class LightCheckerFirebaseMessagingService : FirebaseMessagingService() {
 
+    override fun onNewToken(token: String) {
+        Timber.d("FCM registration token refreshed")
+    }
+
     override fun onMessageReceived(message: RemoteMessage) {
         val data = message.data
         val r = data["r"] ?: return

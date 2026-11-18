@@ -12,8 +12,15 @@ export type ApplyScheduleResult = {
   version?: number;
 };
 
-/** `fv` = остання версія, для якої FCM було успішно надіслано (0 — ще не надсилали). */
-export type DayEntry = { v: number; s: number[]; g: number; fv: number };
+export type DayEntry = {
+  v: number;
+  s: number[];
+  g: number;
+  fv: number;
+  fc?: number;
+};
+
+const FCM_CLAIM_TTL_SEC = 120;
 
 function allowedDayKeys(now: Date): Set<string> {
   return new Set([
@@ -22,7 +29,6 @@ function allowedDayKeys(now: Date): Set<string> {
   ]);
 }
 
-/** Зліпити days лише для вікна [сьогодні, завтра] Kyiv з існуючого документа (f=2 або legacy f=1). */
 export function loadDaysInWindow(
   data: Record<string, unknown> | undefined,
   allowed: Set<string>,
@@ -44,6 +50,7 @@ export function loadDaysInWindow(
         s: o.s.map((x) => Number(x)),
         g: Number(o.g ?? 0),
         fv: Number(o.fv ?? 0),
+        ...(o.fc != null ? { fc: Number(o.fc) } : {}),
       };
     }
     return days;
@@ -57,6 +64,7 @@ export function loadDaysInWindow(
     s: (data.s as unknown[]).map((x) => Number(x)),
     g: Number(data.g ?? 0),
     fv: Number(data.fv ?? 0),
+    ...(data.fc != null ? { fc: Number(data.fc) } : {}),
   };
   return days;
 }
@@ -72,19 +80,10 @@ function pruneToWindow(
   return pruned;
 }
 
-/** Результат транзакційної частини: пропустити, переслати FCM (без bump), або новий запис. */
 type TxDecision =
   | { kind: "skip" }
   | { kind: "send"; version: number };
 
-/**
- * Оновлює один календарний день у документі `schedules/{region}__{queue}`.
- * Тримає лише сьогодні та завтра (Europe/Kyiv); інші ключі з `days` відкидаються.
- *
- * Запис read-modify-write виконується в транзакції (гонка версій між паралельними
- * запусками cron/HTTP), а FCM надсилається після коміту. Якщо FCM падає, `fv`
- * лишається позаду `v`, тож наступний запуск повторно надішле сповіщення.
- */
 export async function applyScheduleDayWrite(
   db: Firestore,
   messaging: Messaging,
@@ -108,6 +107,8 @@ export async function applyScheduleDayWrite(
     return { skipped: true, docId };
   }
 
+  const nowSec = Math.floor(Date.now() / 1000);
+
   const decision: TxDecision = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const days = snap.exists
@@ -122,6 +123,14 @@ export async function applyScheduleDayWrite(
       if (prevEntry!.fv >= prevEntry!.v) {
         return { kind: "skip" };
       }
+      if (prevEntry!.fc != null && nowSec - prevEntry!.fc < FCM_CLAIM_TTL_SEC) {
+        return { kind: "skip" };
+      }
+      days[dayKey] = {
+        ...prevEntry!,
+        fc: nowSec,
+      };
+      tx.set(ref, { f: 2, days: pruneToWindow(days, allowed) });
       return { kind: "send", version: prevEntry!.v };
     }
 
@@ -134,8 +143,9 @@ export async function applyScheduleDayWrite(
     days[dayKey] = {
       v: nextV,
       s: flat,
-      g: Math.floor(Date.now() / 1000),
+      g: nowSec,
       fv: prevEntry?.fv ?? 0,
+      fc: nowSec,
     };
     tx.set(ref, { f: 2, days: pruneToWindow(days, allowed) });
     return { kind: "send", version: nextV };
@@ -154,6 +164,15 @@ export async function applyScheduleDayWrite(
     });
   } catch (e) {
     logger.warn("schedule_fcm_send_failed", { docId, v: version, err: String(e) });
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return;
+      const days = loadDaysInWindow(snap.data() as Record<string, unknown>, allowed);
+      const entry = days[dayKey];
+      if (!entry || entry.v !== version) return;
+      entry.fc = 0;
+      tx.set(ref, { f: 2, days: pruneToWindow(days, allowed) });
+    });
     return { skipped: false, docId, version };
   }
 
@@ -164,6 +183,7 @@ export async function applyScheduleDayWrite(
     const entry = days[dayKey];
     if (!entry || entry.fv >= version) return;
     entry.fv = version;
+    entry.fc = 0;
     tx.set(ref, { f: 2, days: pruneToWindow(days, allowed) });
   });
 

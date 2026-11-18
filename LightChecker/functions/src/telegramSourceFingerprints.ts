@@ -1,7 +1,4 @@
-/**
- * Cheap "same post as before?" check using Telegram public preview HTML.
- * Uses data-post="channel/postId" — stable per message; avoids OCR when unchanged.
- */
+import { filterCherkasyOblastLines } from "./parsers/cherkasyTelegramParser";
 
 const CHERKASY_CHANNEL = "pat_cherkasyoblenergo";
 
@@ -13,7 +10,6 @@ function stripTgMessageText(htmlFragment: string): string {
     .trim();
 }
 
-/** Latest schedule-style message fingerprint, or null if none matched. */
 export function cherkasySchedulePostFingerprint(html: string): string | null {
   const blocks = html.split("tgme_widget_message_wrap");
   let last: string | null = null;
@@ -26,7 +22,10 @@ export function cherkasySchedulePostFingerprint(html: string): string | null {
       /tgme_widget_message_text[^>]*>([\s\S]*?)<\/div>/,
     );
     const text = textMatch ? stripTgMessageText(textMatch[1]) : "";
-    if (/\d+\.\d+\s+\d{1,2}:\d{2}/.test(text)) {
+    const hasOblastQueues = filterCherkasyOblastLines(text).some((line) =>
+      /^\d+\.\d+\s+\d{1,2}:\d{2}/.test(line),
+    );
+    if (hasOblastQueues) {
       last = `${CHERKASY_CHANNEL}/${pm[1]}`;
     }
   }

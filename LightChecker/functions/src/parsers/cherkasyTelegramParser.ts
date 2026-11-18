@@ -1,28 +1,44 @@
 import { ScheduleParser } from "./types";
 
-/**
- * Parser for АТ "Черкасиобленерго" Telegram channel (t.me/pat_cherkasyoblenergo).
- *
- * Supports two post formats:
- *
- * 1. Per-subqueue (ГПВ) — one line per queue, may contain multiple intervals:
- *    "4.1 09:00 - 11:00, 15:00 - 17:00"
- *    "5.1 20:00 - 22:00"
- *
- * 2. General time range (ГОП):
- *    "з 07:00 до 10:00 та з 19:00 до 22:00"
- *
- * Returns intervals as minute pairs for a specific queueId (e.g. "4.1").
- */
+const INDIVIDUAL_SECTION_HEADER_RE =
+  /^(?:🔹\s*)?(?:Тимчасові\s+)?індивідуальні\s+графіки/iu;
+const OBLAST_SECTION_HEADER_RE =
+  /^(?:🔹\s*)?Години\s+відсутності.*по\s+області/iu;
+
+export function filterCherkasyOblastLines(text: string): string[] {
+  const kept: string[] = [];
+  let inIndividualSection = false;
+
+  for (const rawLine of text.split(/\n/)) {
+    const line = rawLine.replace(/\u00a0/g, " ").trim();
+    if (!line) continue;
+
+    if (INDIVIDUAL_SECTION_HEADER_RE.test(line)) {
+      inIndividualSection = true;
+      continue;
+    }
+    if (OBLAST_SECTION_HEADER_RE.test(line)) {
+      inIndividualSection = false;
+      continue;
+    }
+    if (!inIndividualSection) {
+      kept.push(line);
+    }
+  }
+
+  return kept;
+}
+
 export class CherkasyTelegramParser implements ScheduleParser {
   constructor(private readonly targetQueueId?: string) {}
 
   parse(data: string | Buffer): [number, number][] {
     const text = typeof data === "string" ? data : data.toString("utf-8");
+    const lines = filterCherkasyOblastLines(text);
     const pairs: [number, number][] = [];
 
     let foundQueueLines = false;
-    for (const line of text.split(/\n/)) {
+    for (const line of lines) {
       const lineMatch = line.match(/^(\d+\.\d+)\s+(.+)/);
       if (!lineMatch) continue;
       foundQueueLines = true;
@@ -33,11 +49,12 @@ export class CherkasyTelegramParser implements ScheduleParser {
 
     if (foundQueueLines) return pairs;
 
+    const oblastText = lines.join("\n");
     const gopRe = /з\s+(\d{1,2}):(\d{2})\s+до\s+(\d{1,2}):(\d{2})/g;
     let gopMatch: RegExpExecArray | null;
-    while ((gopMatch = gopRe.exec(text)) !== null) {
-      const startMin = parseInt(gopMatch[1]) * 60 + parseInt(gopMatch[2]);
-      const endMin = parseInt(gopMatch[3]) * 60 + parseInt(gopMatch[4]);
+    while ((gopMatch = gopRe.exec(oblastText)) !== null) {
+      const startMin = parseInt(gopMatch[1], 10) * 60 + parseInt(gopMatch[2], 10);
+      const endMin = parseInt(gopMatch[3], 10) * 60 + parseInt(gopMatch[4], 10);
       if (startMin <= endMin && endMin <= 1440) {
         pairs.push([startMin, endMin]);
       }
@@ -47,14 +64,13 @@ export class CherkasyTelegramParser implements ScheduleParser {
   }
 }
 
-/** Extract all "HH:MM - HH:MM" ranges from a string fragment. */
 function extractTimeRanges(fragment: string): [number, number][] {
-  const re = /(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})/g;
+  const re = /(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})/g;
   const results: [number, number][] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(fragment)) !== null) {
-    const startMin = parseInt(m[1]) * 60 + parseInt(m[2]);
-    const endMin = parseInt(m[3]) * 60 + parseInt(m[4]);
+    const startMin = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+    const endMin = parseInt(m[3], 10) * 60 + parseInt(m[4], 10);
     if (startMin <= endMin && endMin <= 1440) {
       results.push([startMin, endMin]);
     }
@@ -62,15 +78,11 @@ function extractTimeRanges(fragment: string): [number, number][] {
   return results;
 }
 
-/**
- * Parse a full Telegram post and return a map of queueId → intervals.
- * Useful for batch-processing a single post for all queues at once.
- */
 export function parseAllQueues(
   text: string,
 ): Map<string, [number, number][]> {
   const result = new Map<string, [number, number][]>();
-  for (const line of text.split(/\n/)) {
+  for (const line of filterCherkasyOblastLines(text)) {
     const lineMatch = line.match(/^(\d+\.\d+)\s+(.+)/);
     if (!lineMatch) continue;
     const queueId = lineMatch[1];

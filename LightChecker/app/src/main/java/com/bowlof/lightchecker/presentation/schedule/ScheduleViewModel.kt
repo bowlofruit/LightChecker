@@ -25,13 +25,13 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -67,6 +67,9 @@ class ScheduleViewModel @Inject constructor(
     private val _selectedDay = MutableStateFlow(SelectedScheduleDay.Today)
     private val _isRefreshing = MutableStateFlow(false)
 
+    private var pendingDeepLink: Pair<String, String>? = null
+    private var initialSelectionApplied = false
+
     private val demoUiFromPrefs = preferences.data
         .map { it[DemoSchedulePreview.uiDemoScheduleKey] == true }
         .distinctUntilChanged()
@@ -74,19 +77,38 @@ class ScheduleViewModel @Inject constructor(
     init {
         if (autoRefreshTriggered.compareAndSet(false, true)) {
             viewModelScope.launch {
-                locationsRepository.observeSavedPlaces().first().forEach { place ->
-                    runCatching { scheduleRepository.refreshSchedule(place.regionId, place.queueId) }
+                val places = locationsRepository.observeSavedPlaces().first()
+                runCatching {
+                    scheduleRepository.refreshSchedules(places.map { it.regionId to it.queueId })
                 }
             }
         }
     }
 
-    val selectedDay = _selectedDay.asStateFlow()
-
     private val snackbarChannel = Channel<String>(Channel.BUFFERED)
     val snackbarMessages = snackbarChannel.receiveAsFlow()
 
     private val placesFlow = locationsRepository.observeSavedPlaces()
+        .onEach { places ->
+            if (places.isEmpty()) return@onEach
+            val pending = pendingDeepLink
+            if (pending != null) {
+                val idx = places.indexOfFirst {
+                    it.regionId == pending.first && it.queueId == pending.second
+                }
+                if (idx >= 0) {
+                    _selectedTabIndex.value = idx
+                    initialSelectionApplied = true
+                    pendingDeepLink = null
+                }
+            } else if (!initialSelectionApplied) {
+                val primaryIdx = places.indexOfFirst { it.isWidgetPrimary }
+                if (primaryIdx >= 0) {
+                    _selectedTabIndex.value = primaryIdx
+                }
+                initialSelectionApplied = true
+            }
+        }
 
     val uiState = combine(
         placesFlow,
@@ -181,14 +203,21 @@ class ScheduleViewModel @Inject constructor(
     )
 
     fun selectTab(index: Int) {
+        pendingDeepLink = null
+        initialSelectionApplied = true
         _selectedTabIndex.update { index }
     }
 
-    /** Auto-select the tab matching [regionId] and [queueId] (used for deep linking from notifications). */
+    /** Auto-select the tab matching [regionId] and [queueId] (used for deep linking from notifications/widgets). */
     fun selectPlaceByRegionQueue(regionId: String, queueId: String) {
+        pendingDeepLink = regionId to queueId
         val places = uiState.value.places
         val index = places.indexOfFirst { it.regionId == regionId && it.queueId == queueId }
-        if (index >= 0) _selectedTabIndex.update { index }
+        if (index >= 0) {
+            initialSelectionApplied = true
+            pendingDeepLink = null
+            _selectedTabIndex.update { index }
+        }
     }
 
     fun setWidgetPrimary(id: Long) {

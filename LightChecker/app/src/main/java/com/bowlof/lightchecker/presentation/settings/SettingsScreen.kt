@@ -14,7 +14,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -33,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -197,17 +197,19 @@ private fun PlaceRow(
                     Icon(Icons.Default.Star, contentDescription = stringResource(R.string.settings_primary_widget))
                 }
                 IconButton(onClick = onToggleNotifications) {
-                    val icon = if (place.notificationsEnabled) {
-                        Icons.Default.Notifications
-                    } else {
-                        Icons.Default.NotificationsOff
-                    }
                     val cd = if (place.notificationsEnabled) {
                         stringResource(R.string.settings_notifications_on)
                     } else {
                         stringResource(R.string.settings_notifications_off)
                     }
-                    Icon(icon, contentDescription = cd)
+                    if (place.notificationsEnabled) {
+                        Icon(Icons.Default.Notifications, contentDescription = cd)
+                    } else {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_notifications_off),
+                            contentDescription = cd,
+                        )
+                    }
                 }
                 IconButton(onClick = onDelete) {
                     Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.settings_delete))

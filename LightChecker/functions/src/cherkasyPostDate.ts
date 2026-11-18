@@ -3,6 +3,7 @@ import {
   kyivTomorrowYyyymmdd,
   yyyymmddFromGraphicDayMonth,
 } from "./kyivDate";
+import { filterCherkasyOblastLines } from "./parsers/cherkasyTelegramParser";
 
 /** Родовий відмінок місяця, як у «на 10 квітня». */
 const MONTH_GENITIVE: Record<string, number> = {
@@ -20,10 +21,6 @@ const MONTH_GENITIVE: Record<string, number> = {
   грудня: 12,
 };
 
-/**
- * Дата з тексту поста Черкас («… на 10 квітня …», «10 квітня 2026»).
- * Без року — через yyyymmddFromGraphicDayMonth відносно Kyiv «сьогодні».
- */
 export function extractCherkasyScheduleDayYyyymmdd(
   text: string,
   now: Date = new Date(),
@@ -44,17 +41,12 @@ export function extractCherkasyScheduleDayYyyymmdd(
   return yyyymmddFromGraphicDayMonth(day, month, now);
 }
 
-/**
- * Серед постів з рядками черг обирає текст і календарний день.
- * Спочатку (від новішого) береться пост, дата якого ∈ {сьогодні, завтра} за Kyiv —
- * щоб оновлення «за вчора» не перекривало актуальний графік на сьогодні.
- */
 export function pickCherkasyScheduleMessage(
   messages: string[],
   now: Date = new Date(),
 ): { text: string; dayYyyymmdd: number } | null {
   const candidates = messages.filter((msg) =>
-    /\d+\.\d+\s+\d{1,2}:\d{2}/.test(msg),
+    filterCherkasyOblastLines(msg).some((line) => /^\d+\.\d+\s+\d{1,2}:\d{2}/.test(line)),
   );
   if (candidates.length === 0) return null;
 

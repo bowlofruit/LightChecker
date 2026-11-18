@@ -28,5 +28,5 @@ interface SyncMetaDao {
     suspend fun deleteForDay(r: String, q: String, d: Long)
 
     @Query("DELETE FROM sync_meta WHERE effective_date_yyyymmdd < :cutoff")
-    suspend fun deleteOlderThan(cutoff: Long)
+    suspend fun deleteOlderThan(cutoff: Long): Int
 }

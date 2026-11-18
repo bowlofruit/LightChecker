@@ -18,14 +18,16 @@ interface ScheduleRepository {
         effectiveDateYyyymmdd: Long,
     ): Flow<DaySchedule>
 
-    suspend fun refreshSchedule(regionId: String, queueId: String)
+    suspend fun refreshSchedule(regionId: String, queueId: String): Boolean
+
+    suspend fun refreshSchedules(regionQueues: List<Pair<String, String>>): Boolean
 
     suspend fun syncIfNewerVersion(
         regionId: String,
         queueId: String,
         remoteVersion: Long?,
         remoteDay: Long?,
-    )
+    ): Boolean
 
     suspend fun purgeStaleCache()
 }

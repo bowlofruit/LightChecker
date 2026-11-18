@@ -1,12 +1,12 @@
-/** YYYYMMDD у календарі Europe/Kyiv (узгоджено з Android `KyivTime`). */
+const KYIV_YMD_FMT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Kyiv",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
 function formatYyyyMmDdEuropeKyiv(date: Date): number {
-  const fmt = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Kyiv",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
-  const parts = fmt.formatToParts(date);
+  const parts = KYIV_YMD_FMT.formatToParts(date);
   const y = parts.find((p) => p.type === "year")!.value;
   const m = parts.find((p) => p.type === "month")!.value;
   const d = parts.find((p) => p.type === "day")!.value;
@@ -17,11 +17,6 @@ export function kyivTodayYyyymmdd(now = new Date()): number {
   return formatYyyyMmDdEuropeKyiv(now);
 }
 
-/**
- * Наступний календарний день у Kyiv. Береться Kyiv-дата «сьогодні» і до неї додається
- * рівно одна доба засобами календарної арифметики UTC (без TZ/DST-математики —
- * Date.UTC коректно переносить через межі місяця/року, узгоджено з Android `plusDays(1)`).
- */
 export function kyivTomorrowYyyymmdd(now = new Date()): number {
   const today = kyivTodayYyyymmdd(now);
   const y = Math.floor(today / 10000);
@@ -38,10 +33,6 @@ function yyyymmddUtcMidnight(n: number): number {
   return Date.UTC(y, m, d);
 }
 
-/**
- * День і місяць з графіка (формат ДД.ММ), рік — з поточної дати в Kyiv зі зсувом ±1 рік,
- * якщо інакше дата виходить >90 днів від «сьогодні» (кінець/початок року).
- */
 export function yyyymmddFromGraphicDayMonth(
   day: number,
   month: number,

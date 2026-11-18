@@ -1,6 +1,6 @@
 import { extractDtekScheduleDayYyyymmdd } from "../dtekPostDate";
 import { fetchImage } from "./imageFetch";
-import { ocrImage } from "./ocrImage";
+import { ocrImage, type OcrRecognizeFn } from "./ocrImage";
 import { ScheduleParser } from "./types";
 
 export type DtekScheduleParseResult = {
@@ -10,7 +10,6 @@ export type DtekScheduleParseResult = {
 
 export { extractDtekScheduleDayYyyymmdd, sliceDtekTextForRegion } from "../dtekPostDate";
 
-/** Post text keyword → regionId. */
 const REGION_KEYWORDS: Record<string, string> = {
   "Київщин": "kyiv",
   "Одещин": "odesa",
@@ -25,7 +24,6 @@ export interface ChannelPost {
 
 const DTEK_CHANNEL = "dtek_ua";
 
-/** Fingerprint for the latest schedule post for a region (same postId → same images). */
 export function fingerprintDtekForRegion(
   posts: ChannelPost[],
   targetRegionId: string,
@@ -40,15 +38,6 @@ export function fingerprintDtekForRegion(
   return `${DTEK_CHANNEL}/${latest.postId}`;
 }
 
-/**
- * Parser for ДТЕК official Telegram channel (t.me/dtek_ua).
- *
- * Strategy:
- * 1. Fetch channel HTML, split into posts
- * 2. Identify city by POST TEXT ("Київщина:", "Одещина:", "Дніпропетровщина:")
- * 3. OCR only the schedule images from matching posts (skip avatar = img1)
- * 4. Parse time intervals from OCR text
- */
 export class DtekTelegramParser implements ScheduleParser {
   constructor(private readonly targetRegionId: string) {}
 
@@ -56,16 +45,18 @@ export class DtekTelegramParser implements ScheduleParser {
     return [];
   }
 
-  /** Fetch DTEK channel, find posts for target city, OCR images, return per-queue intervals. */
-  async parseChannelAsync(): Promise<DtekScheduleParseResult> {
+  async parseChannelAsync(
+    ocrFn: OcrRecognizeFn = ocrImage,
+  ): Promise<DtekScheduleParseResult> {
     const html = await fetchDtekChannelHtml();
     const posts = parseDtekChannelPosts(html);
-    return this.parseFromPosts(posts);
+    return this.parseFromPosts(posts, ocrFn);
   }
 
   /** Reuse already-fetched channel HTML (e.g. one fetch for Kyiv/Odesa/Dnipro). */
   async parseFromPosts(
     posts: ChannelPost[],
+    ocrFn: OcrRecognizeFn = ocrImage,
   ): Promise<DtekScheduleParseResult> {
     const result = new Map<string, [number, number][]>();
 
@@ -96,7 +87,7 @@ export class DtekTelegramParser implements ScheduleParser {
         const raw = await fetchImage(url);
         if (raw.length < 15000) continue;
 
-        const text = await ocrImage(raw);
+        const text = await ocrFn(raw);
         const queues = parseDtekScheduleText(text);
         for (const [queueId, intervals] of queues) {
           const list = result.get(queueId) ?? [];
@@ -163,12 +154,6 @@ function detectRegionFromText(text: string): string | null {
   return null;
 }
 
-/**
- * Parse DTEK schedule OCR text — 3 queues per row:
- *   "1.1 Черга   1.2 Черга   2.1 Черга"
- *   "Світло буде відсутнє ..."
- *   "огг 310:50 до 14:00   or 310:50 до 11:00 ..."
- */
 function parseDtekScheduleText(
   text: string,
 ): Map<string, [number, number][]> {
@@ -191,18 +176,13 @@ function parseDtekScheduleText(
   return result;
 }
 
-/**
- * Extract queue IDs from a line. Handles OCR artifacts:
- * "24 Черга" → "2.1" (OCR merges dot+1 into "4")
- * "34 Черга" → "3.1"
- */
 function extractQueueIds(line: string): string[] {
   const re = /(\d)[.,\s]*(\d)\s*Черг/gi;
   const ids: string[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(line)) !== null) {
     let minor = m[2];
-    if (parseInt(minor) > 2) minor = "1";
+    if (parseInt(minor, 10) > 2) minor = "1";
     ids.push(`${m[1]}.${minor}`);
   }
   return ids;
@@ -223,11 +203,6 @@ function findTimeLine(
   return null;
 }
 
-/**
- * Assign time ranges to queues by character position.
- * The time line has N ranges spread across the width — each maps to the
- * queue whose "column" it falls in.
- */
 function assignByPosition(
   timeLine: string,
   queueIds: string[],
@@ -251,10 +226,10 @@ function assignByPosition(
     /(\d{1,2})[:.:](\d{2})\s*(?:до|по)\s*(\d{1,2})[:.:](\d{2})/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(normalized)) !== null) {
-    const startMin = parseInt(m[1]) * 60 + parseInt(m[2]);
-    let endMin = parseInt(m[3]) * 60 + parseInt(m[4]);
+    const startMin = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+    let endMin = parseInt(m[3], 10) * 60 + parseInt(m[4], 10);
     if (endMin < startMin && endMin < 360) {
-      endMin = parseInt(m[3] + "1") * 60 + parseInt(m[4]);
+      endMin = parseInt(m[3] + "1", 10) * 60 + parseInt(m[4], 10);
     }
     if (startMin >= endMin || endMin > 1440) continue;
 

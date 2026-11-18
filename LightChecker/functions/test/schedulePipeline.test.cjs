@@ -18,14 +18,12 @@ function createMockFirestore() {
               data: () => (Object.hasOwn(store, path) ? store[path] : undefined),
             }),
             set: async (data) => {
-              store[path] = data;
+              store[path] = structuredClone(data);
             },
           };
         },
       };
     },
-    // Minimal transaction shim mirroring firebase-admin: get() returns a snapshot,
-    // set() is a buffered write applied as the callback runs (sufficient for single-doc tests).
     async runTransaction(fn) {
       const tx = {
         get: (ref) => ref.get(),
@@ -108,6 +106,34 @@ test("same day changed slots bumps v", async () => {
   const doc = db._peek("schedules/r__q");
   assert.equal(doc.days["20260323"].v, 2);
   assert.deepEqual(doc.days["20260323"].s, [0, 30]);
+});
+
+test("concurrent invocation during active FCM send does not send duplicate FCM", async () => {
+  const db = createMockFirestore();
+  const sent = [];
+  let releaseFirstSend;
+  let callIndex = 0;
+  const messaging = {
+    send: async (msg) => {
+      callIndex++;
+      if (callIndex === 1) {
+        await new Promise((resolve) => {
+          releaseFirstSend = resolve;
+        });
+      }
+      sent.push(msg);
+    },
+  };
+
+  const p1 = applyScheduleUpdate(db, messaging, "r", "q", 20260323, [[0, 60]], NOW_KYIV_MAR23);
+  await new Promise((r) => setTimeout(r, 10));
+  const p2 = applyScheduleUpdate(db, messaging, "r", "q", 20260323, [[0, 60]], NOW_KYIV_MAR23);
+  releaseFirstSend();
+  const [r1, r2] = await Promise.all([p1, p2]);
+
+  assert.equal(sent.length, 1);
+  assert.equal(r1.skipped, false);
+  assert.equal(r2.skipped, true);
 });
 
 test("second calendar day adds second key; v resets for new day", async () => {

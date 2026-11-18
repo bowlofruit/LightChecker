@@ -21,28 +21,45 @@ import com.bowlof.lightchecker.presentation.settings.SettingsRoute
 
 @Composable
 fun LightCheckerNavHost(
+    startDestination: String,
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
     deepLinkRegionId: String? = null,
     deepLinkQueueId: String? = null,
+    onDeepLinkConsumed: () -> Unit = {},
 ) {
+    LaunchedEffect(deepLinkRegionId, deepLinkQueueId) {
+        if (deepLinkRegionId != null && deepLinkQueueId != null) {
+            val currentRoute = navController.currentDestination?.route
+            if (currentRoute != null &&
+                currentRoute != NavRoutes.SCHEDULE &&
+                currentRoute != NavRoutes.ONBOARDING
+            ) {
+                navController.popBackStack(NavRoutes.SCHEDULE, inclusive = false)
+            }
+        }
+    }
+
     val animDuration = 300
     NavHost(
         navController = navController,
-        startDestination = NavRoutes.BOOTSTRAP,
+        startDestination = startDestination,
         modifier = modifier,
         enterTransition = {
-            slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(animDuration)) + fadeIn(tween(animDuration))
+            slideIntoContainer(
+                AnimatedContentTransitionScope.SlideDirection.Start,
+                tween(animDuration),
+            ) + fadeIn(tween(animDuration))
         },
         exitTransition = { fadeOut(tween(animDuration)) },
         popEnterTransition = {
-            slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(animDuration)) + fadeIn(tween(animDuration))
+            slideIntoContainer(
+                AnimatedContentTransitionScope.SlideDirection.End,
+                tween(animDuration),
+            ) + fadeIn(tween(animDuration))
         },
         popExitTransition = { fadeOut(tween(animDuration)) },
     ) {
-        composable(NavRoutes.BOOTSTRAP) {
-            BootstrapRoute(navController = navController)
-        }
         composable(NavRoutes.ONBOARDING) {
             OnboardingRoute(
                 onFinished = {
@@ -66,6 +83,7 @@ fun LightCheckerNavHost(
             if (deepLinkRegionId != null && deepLinkQueueId != null) {
                 LaunchedEffect(deepLinkRegionId, deepLinkQueueId) {
                     viewModel.selectPlaceByRegionQueue(deepLinkRegionId, deepLinkQueueId)
+                    onDeepLinkConsumed()
                 }
             }
 

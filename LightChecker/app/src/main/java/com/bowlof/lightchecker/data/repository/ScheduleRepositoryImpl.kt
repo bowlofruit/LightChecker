@@ -21,10 +21,13 @@ import com.bowlof.lightchecker.domain.usecase.ValidateSchedulePayload
 import com.bowlof.lightchecker.widget.OutageGlanceAppWidget
 import com.google.firebase.firestore.FirebaseFirestoreException
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.supervisorScope
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -69,7 +72,54 @@ class ScheduleRepositoryImpl @Inject constructor(
         }.distinctUntilChanged()
     }
 
-    override suspend fun refreshSchedule(regionId: String, queueId: String) {
+    override suspend fun refreshSchedule(regionId: String, queueId: String): Boolean {
+        return refreshScheduleInternal(
+            regionId = regionId,
+            queueId = queueId,
+            updateWidget = true,
+            pruneLogs = true,
+        )
+    }
+
+    override suspend fun refreshSchedules(regionQueues: List<Pair<String, String>>): Boolean {
+        val distinct = regionQueues.distinct()
+        if (distinct.isEmpty()) return false
+
+        val anyChanged = supervisorScope {
+            distinct.map { (regionId, queueId) ->
+                async {
+                    runCatching {
+                        refreshScheduleInternal(
+                            regionId = regionId,
+                            queueId = queueId,
+                            updateWidget = false,
+                            pruneLogs = false,
+                        )
+                    }.onFailure { e ->
+                        Timber.w(e, "batch refresh failed r=%s q=%s", regionId, queueId)
+                    }.getOrDefault(false)
+                }
+            }.awaitAll().any { it }
+        }
+
+        val purged = purgeStaleCacheInternal()
+        if (anyChanged) {
+            historyDao.pruneOldEntries()
+            eventDao.pruneOldEntries()
+        }
+        if (anyChanged || purged) {
+            runCatching { OutageGlanceAppWidget().updateAll(context) }
+                .onFailure { Timber.w(it, "glance update") }
+        }
+        return anyChanged
+    }
+
+    private suspend fun refreshScheduleInternal(
+        regionId: String,
+        queueId: String,
+        updateWidget: Boolean,
+        pruneLogs: Boolean,
+    ): Boolean {
         val docId = ScheduleDocumentIds.firestoreDocumentId(regionId, queueId)
         val dtos = try {
             remote.fetchSchedules(docId)
@@ -80,46 +130,87 @@ class ScheduleRepositoryImpl @Inject constructor(
             Timber.w(e, "firestore fetch")
             throw SyncException.Network(e)
         }
-        if (dtos.isEmpty()) return
+        if (dtos.isEmpty()) return false
+
+        for (dto in dtos) {
+            ValidateSchedulePayload.validate(dto.f, dto.v, dto.d, dto.s).getOrThrow()
+        }
 
         val today = KyivTime.todayYyyymmdd()
         val tomorrow = KyivTime.tomorrowYyyymmdd()
         val window = setOf(today, tomorrow)
         val syncedDays = dtos.map { it.d }.toSet()
 
-        val oldMetas = dtos.associate { dto ->
-            dto.d to syncDao.get(regionId, queueId, dto.d)
-        }
+        val oldMetas = dtos.associate { dto -> dto.d to syncDao.get(regionId, queueId, dto.d) }
+        val oldSlotsByDay = dtos.associate { dto -> dto.d to outageDao.getSlots(regionId, queueId, dto.d) }
+        val staleWindowDays = window.filter { it !in syncedDays }
 
-        for (dto in dtos) {
-            ValidateSchedulePayload.validate(dto.f, dto.v, dto.d, dto.s).getOrThrow()
-        }
+        var anyContentChanged = false
+        val changedDtos = mutableListOf<FirestoreScheduleDto>()
 
         database.withTransaction {
-            for (d in window) {
-                if (d !in syncedDays) {
-                    outageDao.deleteForDay(regionId, queueId, d)
-                    syncDao.deleteForDay(regionId, queueId, d)
+            for (d in staleWindowDays) {
+                val hadMeta = syncDao.get(regionId, queueId, d) != null
+                val hadSlots = outageDao.getSlots(regionId, queueId, d).isNotEmpty()
+                if (hadMeta || hadSlots) {
+                    anyContentChanged = true
                 }
+                outageDao.deleteForDay(regionId, queueId, d)
+                syncDao.deleteForDay(regionId, queueId, d)
             }
+            val nowMillis = System.currentTimeMillis()
             for (dto in dtos) {
-                val slots = slotsFromDto(regionId, queueId, dto)
-                val meta = SyncMetaEntity(
-                    regionId = regionId,
-                    queueId = queueId,
-                    effectiveDateYyyymmdd = dto.d,
-                    cachedVersion = dto.v,
-                    lastSyncSuccessAtEpochMillis = System.currentTimeMillis(),
-                )
-                outageDao.deleteForDay(regionId, queueId, dto.d)
-                if (slots.isNotEmpty()) {
-                    outageDao.insertAll(slots)
+                val newSlots = slotsFromDto(regionId, queueId, dto)
+                val oldMeta = oldMetas[dto.d]
+                val oldSlots = oldSlotsByDay[dto.d].orEmpty()
+                val versionChanged = oldMeta == null || oldMeta.cachedVersion != dto.v
+                val slotsChanged = oldSlots != newSlots
+
+                if (versionChanged || slotsChanged) {
+                    anyContentChanged = true
+                    changedDtos.add(dto)
+                    outageDao.deleteForDay(regionId, queueId, dto.d)
+                    if (newSlots.isNotEmpty()) {
+                        outageDao.insertAll(newSlots)
+                    }
                 }
-                syncDao.upsert(meta)
+                syncDao.upsert(
+                    SyncMetaEntity(
+                        regionId = regionId,
+                        queueId = queueId,
+                        effectiveDateYyyymmdd = dto.d,
+                        cachedVersion = dto.v,
+                        lastSyncSuccessAtEpochMillis = nowMillis,
+                    ),
+                )
             }
         }
 
-        for (dto in dtos) {
+        if (changedDtos.isNotEmpty()) {
+            recordSyncChanges(regionId, queueId, changedDtos, oldMetas, pruneLogs)
+        }
+
+        val purged = updateWidget && purgeStaleCacheInternal()
+        if (updateWidget && (anyContentChanged || purged)) {
+            runCatching { OutageGlanceAppWidget().updateAll(context) }
+                .onFailure { Timber.w(it, "glance update") }
+        }
+        return anyContentChanged
+    }
+
+    private suspend fun recordSyncChanges(
+        regionId: String,
+        queueId: String,
+        changedDtos: List<FirestoreScheduleDto>,
+        oldMetas: Map<Long, SyncMetaEntity?>,
+        pruneLogs: Boolean,
+    ) {
+        val cityName = database.savedLocationDao().getAllSnapshot()
+            .firstOrNull { it.regionId == regionId }
+            ?.cityDisplayName
+            .orEmpty()
+        val nowMillis = System.currentTimeMillis()
+        for (dto in changedDtos) {
             historyDao.insert(
                 SyncHistoryEntity(
                     regionId = regionId,
@@ -127,12 +218,13 @@ class ScheduleRepositoryImpl @Inject constructor(
                     dateYyyymmdd = dto.d,
                     oldVersion = oldMetas[dto.d]?.cachedVersion,
                     newVersion = dto.v,
-                    syncedAtEpochMillis = System.currentTimeMillis(),
+                    syncedAtEpochMillis = nowMillis,
+                    cityDisplayName = cityName,
                 ),
             )
             eventDao.insert(
                 SyncEventEntity(
-                    timestampMillis = System.currentTimeMillis(),
+                    timestampMillis = nowMillis,
                     eventType = "SYNC_SUCCESS",
                     regionId = regionId,
                     queueId = queueId,
@@ -140,12 +232,10 @@ class ScheduleRepositoryImpl @Inject constructor(
                 ),
             )
         }
-        historyDao.pruneOldEntries()
-        eventDao.pruneOldEntries()
-
-        purgeStaleCache()
-        runCatching { OutageGlanceAppWidget().updateAll(context) }
-            .onFailure { Timber.w(it, "glance update") }
+        if (pruneLogs) {
+            historyDao.pruneOldEntries()
+            eventDao.pruneOldEntries()
+        }
     }
 
     private fun slotsFromDto(
@@ -178,7 +268,7 @@ class ScheduleRepositoryImpl @Inject constructor(
         queueId: String,
         remoteVersion: Long?,
         remoteDay: Long?,
-    ) {
+    ): Boolean {
         if (remoteVersion != null && remoteDay != null) {
             val meta = syncDao.get(regionId, queueId, remoteDay)
             if (meta != null && meta.cachedVersion >= remoteVersion) {
@@ -192,15 +282,20 @@ class ScheduleRepositoryImpl @Inject constructor(
                         details = "cached v=$remoteVersion d=$remoteDay",
                     ),
                 )
-                return
+                return false
             }
         }
-        refreshSchedule(regionId, queueId)
+        return refreshSchedule(regionId, queueId)
     }
 
     override suspend fun purgeStaleCache() {
+        purgeStaleCacheInternal()
+    }
+
+    private suspend fun purgeStaleCacheInternal(): Boolean {
         val today = KyivTime.todayYyyymmdd()
-        outageDao.deleteOlderThan(today)
-        syncDao.deleteOlderThan(today)
+        val deletedSlots = outageDao.deleteOlderThan(today)
+        val deletedMeta = syncDao.deleteOlderThan(today)
+        return deletedSlots > 0 || deletedMeta > 0
     }
 }
