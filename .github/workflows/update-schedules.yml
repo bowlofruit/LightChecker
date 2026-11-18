@@ -26,7 +26,7 @@ jobs:
 
       - name: Cache functions node_modules
         id: cache-node-modules
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: LightChecker/functions/node_modules
           key: ${{ runner.os }}-${{ runner.arch }}-fn-nm-node24-${{ hashFiles('LightChecker/functions/package-lock.json') }}
