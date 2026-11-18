@@ -54,12 +54,24 @@ jobs:
           FORCE_API_EXPORT: ${{ github.event_name == 'workflow_dispatch' }}
         run: node scripts/populate-firestore.cjs
 
+      - name: Cache firebase-tools CLI
+        if: steps.populate.outputs.deploy_hosting == 'true'
+        id: cache-fb-tools
+        uses: actions/cache@v5
+        with:
+          path: /tmp/fb-tools
+          key: ${{ runner.os }}-${{ runner.arch }}-fb-tools-node24
+
+      - name: Install firebase-tools CLI
+        if: steps.populate.outputs.deploy_hosting == 'true' && steps.cache-fb-tools.outputs.cache-hit != 'true'
+        run: npm install --prefix /tmp/fb-tools --no-save firebase-tools
+
       - name: Deploy static JSON API to Firebase Hosting
         if: steps.populate.outputs.deploy_hosting == 'true'
         working-directory: LightChecker
         env:
           GOOGLE_APPLICATION_CREDENTIALS: /tmp/firebase-sa.json
-        run: npx --yes firebase-tools deploy --only hosting --project lightchecker-ebe94 --non-interactive
+        run: /tmp/fb-tools/node_modules/.bin/firebase deploy --only hosting --project lightchecker-ebe94 --non-interactive
 
       - name: Cleanup credentials
         if: always()
