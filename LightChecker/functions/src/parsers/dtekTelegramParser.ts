@@ -82,20 +82,21 @@ export class DtekTelegramParser implements ScheduleParser {
     const imagesToOcr =
       scheduleImages.length > 2 ? scheduleImages.slice(1) : scheduleImages;
 
-    for (const url of imagesToOcr) {
-      try {
+    const imageResults = await Promise.allSettled(
+      imagesToOcr.map(async (url) => {
         const raw = await fetchImage(url);
-        if (raw.length < 15000) continue;
-
+        if (raw.length < 15000) return null;
         const text = await ocrFn(raw);
-        const queues = parseDtekScheduleText(text);
-        for (const [queueId, intervals] of queues) {
-          const list = result.get(queueId) ?? [];
-          list.push(...intervals);
-          result.set(queueId, list);
-        }
-      } catch {
-        continue;
+        return parseDtekScheduleText(text);
+      }),
+    );
+
+    for (const r of imageResults) {
+      if (r.status !== "fulfilled" || !r.value) continue;
+      for (const [queueId, intervals] of r.value) {
+        const list = result.get(queueId) ?? [];
+        list.push(...intervals);
+        result.set(queueId, list);
       }
     }
 

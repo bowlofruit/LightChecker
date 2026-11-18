@@ -53,6 +53,27 @@ async function saveSourceFingerprints(
     .set(updates, { merge: true });
 }
 
+async function writeCityQueues(
+  db: Firestore,
+  messaging: Messaging,
+  regionId: string,
+  day: number,
+  queues: Map<string, [number, number][]>,
+): Promise<{ updated: number; skipped: number }> {
+  const results = await Promise.all(
+    [...queues.entries()].map(([queueId, intervals]) =>
+      applyScheduleUpdate(db, messaging, regionId, queueId, day, intervals),
+    ),
+  );
+  let updated = 0;
+  let skipped = 0;
+  for (const r of results) {
+    if (r.skipped) skipped++;
+    else updated++;
+  }
+  return { updated, skipped };
+}
+
 export async function updateAllCities(
   db: Firestore,
   messaging: Messaging,
@@ -67,41 +88,43 @@ export async function updateAllCities(
     fetchLvivChannelHtml(),
   ]);
 
-  const results: CityResult[] = [];
+  const dtekCities = [
+    { regionId: "kyiv", label: "Kyiv" },
+    { regionId: "odesa", label: "Odesa" },
+    { regionId: "dnipro", label: "Dnipro" },
+  ] as const;
 
-  if (cherkasyFetch.status === "fulfilled") {
-    results.push(
-      await processCherkasyFromHtml(
-        db,
-        messaging,
-        day,
-        cherkasyFetch.value,
-        prevFp,
-        newFingerprints,
-      ),
-    );
-  } else {
-    logger.error("cherkasy_fetch_error", cherkasyFetch.reason);
-    results.push({
-      regionId: "cherkasy",
-      queuesUpdated: 0,
-      queuesSkipped: 0,
-      error: String(cherkasyFetch.reason),
-    });
-  }
+  const results = await withOcrWorker(async (ocr) => {
+    const tasks: Promise<CityResult>[] = [];
 
-  await withOcrWorker(async (ocr) => {
-    const dtekCities = [
-      { regionId: "kyiv", label: "Kyiv" },
-      { regionId: "odesa", label: "Odesa" },
-      { regionId: "dnipro", label: "Dnipro" },
-    ] as const;
+    if (cherkasyFetch.status === "fulfilled") {
+      tasks.push(
+        processCherkasyFromHtml(
+          db,
+          messaging,
+          day,
+          cherkasyFetch.value,
+          prevFp,
+          newFingerprints,
+        ),
+      );
+    } else {
+      logger.error("cherkasy_fetch_error", cherkasyFetch.reason);
+      tasks.push(
+        Promise.resolve({
+          regionId: "cherkasy",
+          queuesUpdated: 0,
+          queuesSkipped: 0,
+          error: String(cherkasyFetch.reason),
+        }),
+      );
+    }
 
     if (dtekFetch.status === "fulfilled") {
       const posts = parseDtekChannelPosts(dtekFetch.value);
       for (const city of dtekCities) {
-        results.push(
-          await processDtekCityFromPosts(
+        tasks.push(
+          processDtekCityFromPosts(
             db,
             messaging,
             day,
@@ -117,18 +140,20 @@ export async function updateAllCities(
     } else {
       logger.error("dtek_fetch_error", dtekFetch.reason);
       for (const city of dtekCities) {
-        results.push({
-          regionId: city.regionId,
-          queuesUpdated: 0,
-          queuesSkipped: 0,
-          error: String(dtekFetch.reason),
-        });
+        tasks.push(
+          Promise.resolve({
+            regionId: city.regionId,
+            queuesUpdated: 0,
+            queuesSkipped: 0,
+            error: String(dtekFetch.reason),
+          }),
+        );
       }
     }
 
     if (lvivFetch.status === "fulfilled") {
-      results.push(
-        await processLvivFromHtml(
+      tasks.push(
+        processLvivFromHtml(
           db,
           messaging,
           day,
@@ -140,13 +165,17 @@ export async function updateAllCities(
       );
     } else {
       logger.error("lviv_fetch_error", lvivFetch.reason);
-      results.push({
-        regionId: "lviv",
-        queuesUpdated: 0,
-        queuesSkipped: 0,
-        error: String(lvivFetch.reason),
-      });
+      tasks.push(
+        Promise.resolve({
+          regionId: "lviv",
+          queuesUpdated: 0,
+          queuesSkipped: 0,
+          error: String(lvivFetch.reason),
+        }),
+      );
     }
+
+    return Promise.all(tasks);
   });
 
   await saveSourceFingerprints(db, newFingerprints);
@@ -197,20 +226,13 @@ async function processCherkasyFromHtml(
       return { regionId: "cherkasy", queuesUpdated: 0, queuesSkipped: 0 };
     }
 
-    let updated = 0;
-    let skipped = 0;
-    for (const [queueId, intervals] of allQueues) {
-      const result = await applyScheduleUpdate(
-        db,
-        messaging,
-        "cherkasy",
-        queueId,
-        dayForCherkasy,
-        intervals,
-      );
-      if (result.skipped) skipped++;
-      else updated++;
-    }
+    const { updated, skipped } = await writeCityQueues(
+      db,
+      messaging,
+      "cherkasy",
+      dayForCherkasy,
+      allQueues,
+    );
 
     if (fp) newFingerprints.cherkasy = fp;
     logger.info("cherkasy_done", { updated, skipped });
@@ -264,21 +286,13 @@ async function processDtekCityFromPosts(
     }
 
     const dayForDtek = scheduleDayYyyymmdd ?? day;
-    let updated = 0;
-    let skipped = 0;
-
-    for (const [queueId, intervals] of queues) {
-      const result = await applyScheduleUpdate(
-        db,
-        messaging,
-        regionId,
-        queueId,
-        dayForDtek,
-        intervals,
-      );
-      if (result.skipped) skipped++;
-      else updated++;
-    }
+    const { updated, skipped } = await writeCityQueues(
+      db,
+      messaging,
+      regionId,
+      dayForDtek,
+      queues,
+    );
 
     if (fp) newFingerprints[metaKey] = fp;
     logger.info(`${label}_done`, { updated, skipped });
@@ -327,21 +341,13 @@ async function processLvivFromHtml(
     }
 
     const dayForLviv = scheduleDayYyyymmdd ?? day;
-    let updated = 0;
-    let skipped = 0;
-
-    for (const [queueId, intervals] of queues) {
-      const result = await applyScheduleUpdate(
-        db,
-        messaging,
-        "lviv",
-        queueId,
-        dayForLviv,
-        intervals,
-      );
-      if (result.skipped) skipped++;
-      else updated++;
-    }
+    const { updated, skipped } = await writeCityQueues(
+      db,
+      messaging,
+      "lviv",
+      dayForLviv,
+      queues,
+    );
 
     if (fp) newFingerprints.lviv = fp;
     logger.info("lviv_done", { updated, skipped });

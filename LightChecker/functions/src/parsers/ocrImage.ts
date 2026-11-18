@@ -3,10 +3,6 @@ import { createWorker, type Worker } from "tesseract.js";
 
 export type OcrRecognizeFn = (raw: Buffer) => Promise<string>;
 
-function createWorkerSlot(): { promise: Promise<Worker> | null } {
-  return { promise: null };
-}
-
 async function preprocessForOcr(raw: Buffer): Promise<Buffer> {
   return sharp(raw)
     .greyscale()
@@ -18,50 +14,60 @@ async function preprocessForOcr(raw: Buffer): Promise<Buffer> {
     .toBuffer();
 }
 
-/**
- * Run a batch with a single lazily-initialized Tesseract worker ("ukr+eng").
- * If no images need OCR (e.g. fingerprints matched), the WASM worker is never spawned.
- * If 1+ images are processed, the worker is reused and terminated in `finally`.
- */
 export async function withOcrWorker<T>(
   fn: (ocr: OcrRecognizeFn) => Promise<T>,
+  poolSize = Math.max(1, Number(process.env.OCR_WORKERS ?? 2)),
 ): Promise<T> {
-  const slot = createWorkerSlot();
+  const idle: Worker[] = [];
+  const waiters: Array<(w: Worker) => void> = [];
+  const allWorkers: Worker[] = [];
+  let created = 0;
 
-  const getWorker = (): Promise<Worker> => {
-    if (!slot.promise) {
-      slot.promise = createWorker("ukr+eng", undefined, { logger: () => {} });
+  const acquire = async (): Promise<Worker> => {
+    const existing = idle.pop();
+    if (existing) return existing;
+    if (created < poolSize) {
+      created++;
+      try {
+        const worker = await createWorker("ukr+eng", undefined, {
+          logger: () => {},
+        });
+        allWorkers.push(worker);
+        return worker;
+      } catch (err) {
+        created--;
+        throw err;
+      }
     }
-    return slot.promise;
+    return new Promise<Worker>((resolve) => waiters.push(resolve));
+  };
+
+  const release = (worker: Worker): void => {
+    const next = waiters.shift();
+    if (next) next(worker);
+    else idle.push(worker);
   };
 
   const recognize: OcrRecognizeFn = async (raw: Buffer) => {
     const processed = await preprocessForOcr(raw);
-    const worker = await getWorker();
-    const {
-      data: { text },
-    } = await worker.recognize(processed);
-    return text;
+    const worker = await acquire();
+    try {
+      const {
+        data: { text },
+      } = await worker.recognize(processed);
+      return text;
+    } finally {
+      release(worker);
+    }
   };
 
   try {
     return await fn(recognize);
   } finally {
-    if (slot.promise) {
-      try {
-        const worker = await slot.promise;
-        await worker.terminate();
-      } catch {
-        // Worker failed to initialize; nothing to terminate.
-      }
-    }
+    await Promise.allSettled(allWorkers.map((w) => w.terminate()));
   }
 }
 
-/**
- * Preprocess a single image and run Ukrainian+English OCR with a dedicated worker.
- * For batch jobs prefer {@link withOcrWorker}.
- */
 export async function ocrImage(raw: Buffer): Promise<string> {
-  return withOcrWorker((recognize) => recognize(raw));
+  return withOcrWorker((recognize) => recognize(raw), 1);
 }

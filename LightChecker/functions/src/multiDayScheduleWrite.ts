@@ -107,6 +107,23 @@ export async function applyScheduleDayWrite(
     return { skipped: true, docId };
   }
 
+  const preSnap = await ref.get();
+  if (preSnap.exists) {
+    const preDays = loadDaysInWindow(
+      preSnap.data() as Record<string, unknown>,
+      allowed,
+    );
+    const preEntry = preDays[dayKey];
+    if (
+      preEntry &&
+      preEntry.fv >= preEntry.v &&
+      JSON.stringify(preEntry.s) === JSON.stringify(flat)
+    ) {
+      logger.info("schedule_unchanged_skip_fcm", { docId, d: dayYyyymmdd });
+      return { skipped: true, docId };
+    }
+  }
+
   const nowSec = Math.floor(Date.now() / 1000);
 
   const decision: TxDecision = await db.runTransaction(async (tx) => {
@@ -161,6 +178,7 @@ export async function applyScheduleDayWrite(
     await messaging.send({
       topic: fcmTopicForRegionQueue(regionId, queueId),
       data: { r: regionId, q: queueId, v: String(version), d: dayKey },
+      android: { priority: "high" },
     });
   } catch (e) {
     logger.warn("schedule_fcm_send_failed", { docId, v: version, err: String(e) });
