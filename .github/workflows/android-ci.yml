@@ -74,4 +74,6 @@ jobs:
           JSON
 
       - name: Unit tests + Detekt
-        run: ./gradlew :app:testDebugUnitTest detekt --build-cache --stacktrace
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest detekt --build-cache --stacktrace
