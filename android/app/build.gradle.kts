@@ -12,6 +12,14 @@ val releaseStorePath = (project.findProperty("LIGHTCHECKER_STORE_FILE") as Strin
 val releaseStoreFile = releaseStorePath.takeIf { it.isNotEmpty() }?.let(::file)
 val hasReleaseKeystore = releaseStoreFile?.exists() == true
 
+val appVersionCode = (project.findProperty("LIGHTCHECKER_VERSION_CODE") as String?)
+    ?.trim()?.toIntOrNull() ?: 1
+val appVersionName = (project.findProperty("LIGHTCHECKER_VERSION_NAME") as String?)
+    ?.trim()?.takeIf { it.isNotEmpty() } ?: "1.0"
+val updateManifestUrl = (project.findProperty("LIGHTCHECKER_UPDATE_MANIFEST_URL") as String?)
+    ?.trim()?.takeIf { it.isNotEmpty() }
+    ?: "https://github.com/OWNER/LightChecker-releases/releases/latest/download/version.json"
+
 android {
     namespace = "com.bowlof.lightchecker"
     compileSdk {
@@ -21,11 +29,12 @@ android {
     defaultConfig {
         applicationId = "com.bowlof.lightchecker"
         minSdk = 29
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "LOG_STARTUP_TIMING", "false")
+        buildConfigField("String", "UPDATE_MANIFEST_URL", "\"$updateManifestUrl\"")
     }
 
     signingConfigs {

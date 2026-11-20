@@ -15,7 +15,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -33,12 +32,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.bowlof.lightchecker.BuildConfig
 import com.bowlof.lightchecker.R
 import com.bowlof.lightchecker.domain.model.SelectedScheduleDay
 import com.bowlof.lightchecker.domain.time.KyivTime
 import kotlinx.coroutines.delay
 import java.time.ZonedDateTime
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,7 +58,7 @@ fun ScheduleRoute(
     LaunchedEffect(tick) {
         val delayMs = ((60 - kyivNow.second) * 1000L - kyivNow.nano / 1_000_000L)
             .coerceAtLeast(1_000L)
-        delay(delayMs)
+        delay(delayMs.milliseconds)
         tick++
     }
     val nowMinute = kyivNow.hour * 60 + kyivNow.minute
@@ -122,23 +121,6 @@ fun ScheduleRoute(
                     selectedDay = ui.selectedDay,
                     onSelectDay = viewModel::selectDay,
                 )
-
-                if (BuildConfig.DEBUG && ui.places.isNotEmpty()) {
-                    TextButton(
-                        onClick = { viewModel.setDemoUiDataEnabled(!ui.isDemoUiData) },
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                    ) {
-                        Text(
-                            stringResource(
-                                if (ui.isDemoUiData) {
-                                    R.string.schedule_hide_demo_data
-                                } else {
-                                    R.string.schedule_show_demo_data
-                                },
-                            ),
-                        )
-                    }
-                }
 
                 ui.lastSyncFormatted?.let { syncTime ->
                     Text(

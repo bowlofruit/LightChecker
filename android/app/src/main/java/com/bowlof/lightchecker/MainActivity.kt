@@ -27,6 +27,8 @@ import com.bowlof.lightchecker.data.theme.ThemePreferences
 import com.bowlof.lightchecker.domain.model.AppThemeConfig
 import com.bowlof.lightchecker.presentation.navigation.BootstrapViewModel
 import com.bowlof.lightchecker.presentation.navigation.LightCheckerNavHost
+import com.bowlof.lightchecker.presentation.update.AppUpdateDialog
+import com.bowlof.lightchecker.presentation.update.AppUpdateViewModel
 import com.bowlof.lightchecker.ui.theme.LightCheckerTheme
 import com.bowlof.lightchecker.ui.theme.SyncSystemBarsEffect
 import com.bowlof.lightchecker.ui.theme.isAppDarkTheme
@@ -42,6 +44,7 @@ class MainActivity : ComponentActivity() {
     lateinit var themePreferences: ThemePreferences
 
     private val bootstrapViewModel: BootstrapViewModel by viewModels()
+    private val appUpdateViewModel: AppUpdateViewModel by viewModels()
     private var deepLink by mutableStateOf<DeepLinkArgs?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,6 +63,11 @@ class MainActivity : ComponentActivity() {
 
             LightCheckerTheme(themeConfig = themeConfig) {
                 NotificationPermissionRequestEffect()
+                val updateUi by appUpdateViewModel.uiState.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) {
+                    appUpdateViewModel.checkIfDue()
+                }
+
                 val startDestination by bootstrapViewModel.targetRoute.collectAsStateWithLifecycle()
                 val destination = startDestination
                 if (destination != null) {
@@ -71,8 +79,17 @@ class MainActivity : ComponentActivity() {
                         deepLinkRegionId = link?.regionId,
                         deepLinkQueueId = link?.queueId,
                         onDeepLinkConsumed = { deepLink = null },
+                        onCheckUpdates = appUpdateViewModel::checkNow,
+                        isCheckingUpdates = updateUi.isChecking,
+                        updateMessages = appUpdateViewModel.snackbarMessages,
                     )
                 }
+
+                AppUpdateDialog(
+                    uiState = updateUi,
+                    onStartDownload = appUpdateViewModel::startDownload,
+                    onDismiss = appUpdateViewModel::dismissDialog,
+                )
             }
         }
     }

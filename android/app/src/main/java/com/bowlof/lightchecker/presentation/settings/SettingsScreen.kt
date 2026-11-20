@@ -1,13 +1,16 @@
 package com.bowlof.lightchecker.presentation.settings
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -15,14 +18,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -31,6 +38,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bowlof.lightchecker.BuildConfig
 import com.bowlof.lightchecker.R
 import com.bowlof.lightchecker.domain.model.SavedPlace
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -39,11 +48,19 @@ fun SettingsRoute(
     onAddPlace: () -> Unit = {},
     onHistory: () -> Unit = {},
     onAbout: () -> Unit = {},
+    onCheckUpdates: () -> Unit = {},
+    isCheckingUpdates: Boolean = false,
+    updateMessages: Flow<String> = emptyFlow(),
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val places by viewModel.places.collectAsStateWithLifecycle()
     val themeConfig by viewModel.themeConfig.collectAsStateWithLifecycle()
     var placeToDelete by remember { mutableStateOf<SavedPlace?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(updateMessages) {
+        updateMessages.collect { snackbarHostState.showSnackbar(it) }
+    }
 
     placeToDelete?.let { place ->
         DeletePlaceConfirmDialog(
@@ -70,6 +87,7 @@ fun SettingsRoute(
                 },
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             FloatingActionButton(onClick = onAddPlace) {
                 Icon(Icons.Default.Add, contentDescription = stringResource(R.string.settings_add_place))
@@ -120,15 +138,24 @@ fun SettingsRoute(
                 }
             }
             item {
-                TextButton(onClick = onAbout) {
-                    Text(stringResource(R.string.settings_about))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = onCheckUpdates,
+                        enabled = !isCheckingUpdates,
+                    ) {
+                        Text(stringResource(R.string.settings_check_updates))
+                    }
+                    if (isCheckingUpdates) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    }
                 }
             }
-            if (BuildConfig.DEBUG) {
-                item {
-                    TextButton(onClick = viewModel::seedDemoData) {
-                        Text(stringResource(R.string.settings_seed_demo))
-                    }
+            item {
+                TextButton(onClick = onAbout) {
+                    Text(stringResource(R.string.settings_about))
                 }
             }
             item {

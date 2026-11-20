@@ -4,7 +4,6 @@ package com.bowlof.lightchecker.presentation.settings
 
 import app.cash.turbine.test
 import com.bowlof.lightchecker.data.theme.ThemePreferences
-import com.bowlof.lightchecker.domain.debug.DemoDataSeeder
 import com.bowlof.lightchecker.domain.model.AppThemeConfig
 import com.bowlof.lightchecker.domain.model.SavedPlace
 import com.bowlof.lightchecker.domain.model.ThemeMode
@@ -41,7 +40,6 @@ class SettingsViewModelTest {
         every { themePreferences.themeConfig } returns flowOf(AppThemeConfig())
         viewModel = SettingsViewModel(
             repo,
-            mockk<DemoDataSeeder>(relaxed = true),
             themePreferences,
         )
     }

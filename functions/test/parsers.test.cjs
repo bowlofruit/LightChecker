@@ -31,12 +31,6 @@ describe("getParser", () => {
     assert.ok(parser instanceof RegexTimeParser);
   });
 
-  it("returns dtek_html parser", () => {
-    const parser = getParser("dtek_html");
-    assert.ok(parser);
-    assert.equal(typeof parser.parse, "function");
-  });
-
   it("returns image_ocr parser", () => {
     const parser = getParser("image_ocr");
     assert.ok(parser);

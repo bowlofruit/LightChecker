@@ -1,29 +1,52 @@
-# LightChecker ProGuard Rules
+# LightChecker R8 / ProGuard Rules
 
-# Keep line numbers for crash reports (Crashlytics)
+# Keep line numbers for Crashlytics (mapped via mapping.txt, real .kt filenames hidden)
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# Flatten all obfuscated classes into a single package instead of preserving architecture folders
+-repackageclasses 'o'
+-allowaccessmodification
+
+# Strip debug/info logs and their format strings from release builds
+-assumenosideeffects class android.util.Log {
+    public static boolean isLoggable(java.lang.String, int);
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}
+
+-assumenosideeffects class timber.log.Timber {
+    public static void v(...);
+    public static void d(...);
+    public static void i(...);
+}
+
+# Strip Kotlin parameter-name assertion strings ("scheduleRepository", "regionId", etc.)
+-assumenosideeffects class kotlin.jvm.internal.Intrinsics {
+    public static void checkNotNullParameter(java.lang.Object, java.lang.String);
+    public static void checkNotNullExpressionValue(java.lang.Object, java.lang.String);
+    public static void checkExpressionValueIsNotNull(java.lang.Object, java.lang.String);
+    public static void checkParameterIsNotNull(java.lang.Object, java.lang.String);
+    public static void checkReturnedValueIsNotNull(java.lang.Object, java.lang.String);
+    public static void checkFieldIsNotNull(java.lang.Object, java.lang.String);
+}
 
 # Firebase & Glance ship their own consumer ProGuard rules inside AARs
 -dontwarn com.google.firebase.**
 -dontwarn dagger.hilt.**
 
-# Room entities (data classes used by Room DAOs)
--keep class com.bowlof.lightchecker.data.local.db.*Entity { *; }
+# HiltWorkerFactory looks up @HiltWorker classes by original FQCN string key;
+# keep only class names/constructors so internal methods and fields still get obfuscated.
+-keep,includedescriptorclasses class com.bowlof.lightchecker.work.SyncScheduleWorker {
+    <init>(...);
+}
+-keep,includedescriptorclasses class com.bowlof.lightchecker.work.PeriodicSyncWorker {
+    <init>(...);
+}
 
-# WorkManager workers instantiated via HiltWorkerFactory
--keep class com.bowlof.lightchecker.work.SyncScheduleWorker { *; }
--keep class com.bowlof.lightchecker.work.PeriodicSyncWorker { *; }
-
-# Glance widget receiver & entry point
--keep class com.bowlof.lightchecker.widget.OutageWidgetReceiver { *; }
--keep class com.bowlof.lightchecker.widget.OutageGlanceAppWidget { *; }
-
-# Firestore DTOs
--keep class com.bowlof.lightchecker.data.remote.dto.** { *; }
-
-# Keep enum values (LocationSource, SelectedScheduleDay)
--keepclassmembers enum * {
+# Keep enum values() / valueOf(String) for domain enums parsed from strings
+-keepclassmembers enum com.bowlof.lightchecker.domain.model.* {
     public static **[] values();
     public static ** valueOf(java.lang.String);
 }

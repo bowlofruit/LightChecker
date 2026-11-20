@@ -3,7 +3,6 @@ package com.bowlof.lightchecker.presentation.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bowlof.lightchecker.data.theme.ThemePreferences
-import com.bowlof.lightchecker.domain.debug.DemoDataSeeder
 import com.bowlof.lightchecker.domain.model.AppThemeConfig
 import com.bowlof.lightchecker.domain.model.ThemeMode
 import com.bowlof.lightchecker.domain.model.ThemePalette
@@ -17,7 +16,6 @@ import javax.inject.Inject
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val locationsRepository: LocationsRepository,
-    private val demoDataSeeder: DemoDataSeeder,
     private val themePreferences: ThemePreferences,
 ) : ViewModel() {
 
@@ -49,9 +47,5 @@ class SettingsViewModel @Inject constructor(
 
     fun swapOrder(idA: Long, idB: Long) {
         viewModelScope.launch { locationsRepository.swapSortOrder(idA, idB) }
-    }
-
-    fun seedDemoData() {
-        viewModelScope.launch { demoDataSeeder.seed() }
     }
 }

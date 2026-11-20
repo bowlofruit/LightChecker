@@ -10,17 +10,8 @@ import * as logger from "firebase-functions/logger";
 import { setGlobalOptions } from "firebase-functions/v2";
 import { onRequest } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
-import { fetchSource } from "./fetchSource";
 import { kyivTodayYyyymmdd, kyivTomorrowYyyymmdd } from "./kyivDate";
-import {
-  httpScheduleKey,
-  oblenergoSourceUrl,
-  pipelineDayOffset,
-  pipelineQueueId,
-  pipelineRegionId,
-} from "./params";
-import { getParser } from "./parsers";
-import { applyScheduleUpdate } from "./schedulePipeline";
+import { httpScheduleKey } from "./params";
 import { updateAllCities } from "./scheduleUpdateAll";
 
 if (!getApps().length) {
@@ -37,55 +28,16 @@ function httpKeyMatches(provided: unknown, expected: string): boolean {
   return timingSafeEqual(a, b);
 }
 
-function effectivePipelineDayYyyymmdd(): number {
-  return pipelineDayOffset.value().trim() === "1"
-    ? kyivTomorrowYyyymmdd()
-    : kyivTodayYyyymmdd();
-}
-
 export const healthCheck = onRequest((req, res) => {
   logger.info("healthCheck");
   res.status(200).json({
     ok: true,
     kyivToday: kyivTodayYyyymmdd(),
     kyivTomorrow: kyivTomorrowYyyymmdd(),
-    pipelineDayOffset: pipelineDayOffset.value(),
   });
 });
 
-export const schedulePollStub = onSchedule(
-  {
-    schedule: "every 60 minutes",
-    timeZone: "Europe/Kyiv",
-  },
-  async () => {
-    try {
-      const db = getFirestore();
-      const messaging = getMessaging();
-      const html = await fetchSource(oblenergoSourceUrl.value());
-      if (!html) {
-        logger.warn("fetch failed");
-        return;
-      }
-      const parser = getParser("regex");
-      const rawPairs = parser.parse(html);
-      const day = effectivePipelineDayYyyymmdd();
-      await applyScheduleUpdate(
-        db,
-        messaging,
-        pipelineRegionId.value(),
-        pipelineQueueId.value(),
-        day,
-        rawPairs,
-      );
-    } catch (e) {
-      logger.error("schedulePollStub_failed", e);
-      throw e;
-    }
-  },
-);
-
-/** Multi-city pipeline: fetch all 5 Telegram channels → parse → Firestore → FCM. */
+/** Multi-city pipeline: fetch all Telegram channels → parse → Firestore → FCM. */
 export const scheduleUpdateAllCities = onSchedule(
   {
     schedule: "every 60 minutes",
@@ -126,35 +78,3 @@ export const runAllCitiesHttp = onRequest(
     }
   },
 );
-
-/** Ручний запуск пайплайну: `?key=` має збігатися з `HTTP_SCHEDULE_KEY` (fn-cloud-scheduler / тести). */
-export const runSchedulePipelineHttp = onRequest(async (req, res) => {
-  const expected = httpScheduleKey.value();
-  if (!httpKeyMatches(req.query.key, expected)) {
-    res.status(403).send("forbidden");
-    return;
-  }
-  try {
-    const db = getFirestore();
-    const messaging = getMessaging();
-    const html = await fetchSource(oblenergoSourceUrl.value());
-    if (!html) {
-      res.status(502).json({ ok: false, error: "fetch failed" });
-      return;
-    }
-    const parser = getParser("regex");
-    const rawPairs = parser.parse(html);
-    const result = await applyScheduleUpdate(
-      db,
-      messaging,
-      pipelineRegionId.value(),
-      pipelineQueueId.value(),
-      effectivePipelineDayYyyymmdd(),
-      rawPairs,
-    );
-    res.status(200).json({ ok: true, ...result });
-  } catch (e) {
-    logger.error("runSchedulePipelineHttp", e);
-    res.status(500).json({ ok: false, error: String(e) });
-  }
-});

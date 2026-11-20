@@ -19,6 +19,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.bowlof.lightchecker.data.messaging.FirebaseTopicManager
+import com.bowlof.lightchecker.domain.repository.AppUpdateRepository
 import com.bowlof.lightchecker.widget.OutageGlanceAppWidget
 import com.bowlof.lightchecker.work.PeriodicSyncWorker
 import com.google.firebase.FirebaseApp
@@ -41,6 +42,9 @@ class LightCheckerApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var topicManager: Lazy<FirebaseTopicManager>
+
+    @Inject
+    lateinit var appUpdateRepository: Lazy<AppUpdateRepository>
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -67,6 +71,10 @@ class LightCheckerApplication : Application(), Configuration.Provider {
         createNotificationChannel()
         schedulePeriodicSync()
         registerUnlockReceiver()
+        appScope.launch {
+            runCatching { appUpdateRepository.get().cleanupOldApks() }
+                .onFailure { Timber.w(it, "old apk cleanup") }
+        }
         appScope.launch {
             runCatching {
                 if (FirebaseApp.getApps(this@LightCheckerApplication).isNotEmpty()) {

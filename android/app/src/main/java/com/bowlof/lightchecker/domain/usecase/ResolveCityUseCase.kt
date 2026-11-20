@@ -4,16 +4,38 @@ import com.bowlof.lightchecker.domain.model.CatalogCity
 import javax.inject.Inject
 
 class ResolveCityUseCase @Inject constructor() {
-
-    /** Індекс міста в каталозі або `null`, якщо не вдалось зіставити. */
     fun resolveIndex(catalog: List<CatalogCity>, locality: String?): Int? {
-        val loc = locality?.lowercase()?.trim().orEmpty()
+        val loc = normalize(locality.orEmpty())
         if (loc.isEmpty()) return null
-        val idx = catalog.indexOfFirst { city ->
-            val name = city.displayName.lowercase()
-            val id = city.cityId.lowercase()
-            name.contains(loc) || loc.contains(id)
+
+        val exactIdx = catalog.indexOfFirst { city ->
+            val name = normalize(city.displayName)
+            val id = normalize(city.cityId)
+            loc == name || loc == id
         }
-        return idx.takeIf { it >= 0 }
+        if (exactIdx >= 0) return exactIdx
+
+        val partialIdx = catalog.indexOfFirst { city ->
+            val name = normalize(city.displayName)
+            val id = normalize(city.cityId)
+            loc.contains(name) ||
+                    loc.contains(id) ||
+                    (loc.length >= MIN_PREFIX_LEN && name.contains(loc))
+        }
+        return partialIdx.takeIf { it >= 0 }
+    }
+
+    private fun normalize(raw: String): String =
+        raw.lowercase()
+            .replace('_', ' ')
+            .replace('-', ' ')
+            .replace(CITY_PREFIX_RE, " ")
+            .replace(MULTI_SPACE_RE, " ")
+            .trim()
+
+    private companion object {
+        const val MIN_PREFIX_LEN = 3
+        val CITY_PREFIX_RE = Regex("""(?:^|\s)(?:м\.|місто|city)(?=\s|$)""")
+        val MULTI_SPACE_RE = Regex("""\s+""")
     }
 }

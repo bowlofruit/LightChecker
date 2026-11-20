@@ -34,7 +34,7 @@ class DeviceLocationReader @Inject constructor(
         val addresses = if (!Geocoder.isPresent()) {
             null
         } else {
-            val geocoder = Geocoder(context, Locale.getDefault())
+            val geocoder = Geocoder(context, Locale.forLanguageTag("uk"))
             runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     withTimeoutOrNull(GEOCODE_TIMEOUT_MS.milliseconds) {
@@ -46,7 +46,8 @@ class DeviceLocationReader @Inject constructor(
                 }
             }.getOrNull()
         }
-        val locality = addresses?.firstOrNull()?.locality ?: addresses?.firstOrNull()?.subAdminArea
+        val first = addresses?.firstOrNull()
+        val locality = first?.locality ?: first?.subAdminArea ?: first?.adminArea
         DeviceLocation(loc.latitude, loc.longitude, locality)
     }
 

@@ -103,6 +103,12 @@ async function exportStaticApi(db) {
   }
 
   fs.writeFileSync(
+    path.join(apiDir, "cities_queues.json"),
+    JSON.stringify(catalog, null, 2),
+    "utf8",
+  );
+
+  fs.writeFileSync(
     path.join(apiDir, "cities.json"),
     JSON.stringify({ generatedAt, cities: citiesIndex }, null, 2),
     "utf8",
@@ -138,6 +144,7 @@ async function exportStaticApi(db) {
   <h1>LightChecker Static JSON API</h1>
   <h2>Загальні</h2>
   <ul>
+    <li><a href="/api/v1/cities_queues.json">/api/v1/cities_queues.json</a></li>
     <li><a href="/api/v1/cities.json">/api/v1/cities.json</a></li>
     <li><a href="/api/v1/all.json">/api/v1/all.json</a></li>
   </ul>

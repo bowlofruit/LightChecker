@@ -6,8 +6,6 @@
     <string name="schedule_no_outages">Відключень на цей день немає.</string>
     <string name="schedule_today">Сьогодні</string>
     <string name="schedule_tomorrow">Завтра</string>
-    <string name="schedule_show_demo_data">Відобразити тестові дані</string>
-    <string name="schedule_hide_demo_data">Приховати тестові дані</string>
     <string name="schedule_last_sync">Оновлено: %1$s</string>
     <string name="schedule_currently_off">Зараз відключення, до %1$s</string>
     <string name="schedule_next_off_hours">Відключення через %1$d год %2$d хв</string>
@@ -59,7 +57,6 @@
     <string name="about_title">Про додаток</string>
     <string name="about_description">LightChecker — додаток для моніторингу графіків планових відключень електроенергії в Україні.</string>
     <string name="settings_about">Про додаток</string>
-    <string name="settings_seed_demo">Завантажити демо-дані</string>
 
     <string name="nav_settings_content_desc">Налаштування</string>
     <string name="nav_back_content_desc">Назад</string>
@@ -84,4 +81,21 @@
     <string name="widget_config_title">Місце для віджета</string>
     <string name="widget_config_empty">Спочатку додайте хоча б одне місце в застосунку.</string>
     <string name="widget_config_open_app">Відкрити застосунок</string>
+
+    <string name="settings_check_updates">Перевірити оновлення</string>
+    <string name="update_dialog_title">Доступне оновлення %1$s</string>
+    <string name="update_action_download">Оновити</string>
+    <string name="update_action_retry">Спробувати ще раз</string>
+    <string name="update_action_install">Встановити</string>
+    <string name="update_action_allow_and_install">Дозволити і встановити</string>
+    <string name="update_action_later">Пізніше</string>
+    <string name="update_action_cancel">Скасувати</string>
+    <string name="update_downloading">Завантаження…</string>
+    <string name="update_downloading_percent">Завантаження: %1$d%%</string>
+    <string name="update_ready_to_install">Файл завантажено та перевірено. Натисніть «Встановити».</string>
+    <string name="update_permission_required">Потрібен дозвіл на встановлення додатків із цього джерела.</string>
+    <string name="update_up_to_date">У вас встановлено найновішу версію.</string>
+    <string name="update_check_failed">Не вдалося перевірити оновлення.</string>
+    <string name="update_download_failed">Не вдалося завантажити оновлення.</string>
+    <string name="update_verify_failed">Помилка перевірки контрольної суми файлу.</string>
 </resources>

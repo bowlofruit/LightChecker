@@ -18,6 +18,8 @@ import com.bowlof.lightchecker.presentation.onboarding.OnboardingRoute
 import com.bowlof.lightchecker.presentation.schedule.ScheduleRoute
 import com.bowlof.lightchecker.presentation.schedule.ScheduleViewModel
 import com.bowlof.lightchecker.presentation.settings.SettingsRoute
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 @Composable
 fun LightCheckerNavHost(
@@ -27,6 +29,9 @@ fun LightCheckerNavHost(
     deepLinkRegionId: String? = null,
     deepLinkQueueId: String? = null,
     onDeepLinkConsumed: () -> Unit = {},
+    onCheckUpdates: () -> Unit = {},
+    isCheckingUpdates: Boolean = false,
+    updateMessages: Flow<String> = emptyFlow(),
 ) {
     LaunchedEffect(deepLinkRegionId, deepLinkQueueId) {
         if (deepLinkRegionId != null && deepLinkQueueId != null) {
@@ -98,13 +103,21 @@ fun LightCheckerNavHost(
                 onAddPlace = { navController.navigate(NavRoutes.ONBOARDING_ADD) },
                 onHistory = { navController.navigate(NavRoutes.SYNC_HISTORY) },
                 onAbout = { navController.navigate(NavRoutes.ABOUT) },
+                onCheckUpdates = onCheckUpdates,
+                isCheckingUpdates = isCheckingUpdates,
+                updateMessages = updateMessages,
             )
         }
         composable(NavRoutes.SYNC_HISTORY) {
             SyncHistoryRoute(onBack = { navController.popBackStack() })
         }
         composable(NavRoutes.ABOUT) {
-            AboutRoute(onBack = { navController.popBackStack() })
+            AboutRoute(
+                onBack = { navController.popBackStack() },
+                onCheckUpdates = onCheckUpdates,
+                isCheckingUpdates = isCheckingUpdates,
+                updateMessages = updateMessages,
+            )
         }
     }
 }

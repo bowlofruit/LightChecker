@@ -6,8 +6,6 @@
     <string name="schedule_no_outages">No outages for this day.</string>
     <string name="schedule_today">Today</string>
     <string name="schedule_tomorrow">Tomorrow</string>
-    <string name="schedule_show_demo_data">Show sample schedule</string>
-    <string name="schedule_hide_demo_data">Hide sample schedule</string>
     <string name="schedule_last_sync">Updated: %1$s</string>
     <string name="schedule_currently_off">Outage in progress, until %1$s</string>
     <string name="schedule_next_off_hours">Outage in %1$d hr %2$d min</string>
@@ -61,7 +59,6 @@
     <string name="about_title">About</string>
     <string name="about_description">LightChecker is an app for monitoring scheduled power outages in Ukraine.</string>
     <string name="settings_about">About</string>
-    <string name="settings_seed_demo">Load demo data</string>
 
     <string name="nav_settings_content_desc">Settings</string>
     <string name="nav_back_content_desc">Back</string>
@@ -83,4 +80,21 @@
     <string name="widget_config_title">Widget place</string>
     <string name="widget_config_empty">Add at least one place in the app first.</string>
     <string name="widget_config_open_app">Open app</string>
+
+    <string name="settings_check_updates">Check for updates</string>
+    <string name="update_dialog_title">Update %1$s available</string>
+    <string name="update_action_download">Update</string>
+    <string name="update_action_retry">Retry</string>
+    <string name="update_action_install">Install</string>
+    <string name="update_action_allow_and_install">Allow and install</string>
+    <string name="update_action_later">Later</string>
+    <string name="update_action_cancel">Cancel</string>
+    <string name="update_downloading">Downloading…</string>
+    <string name="update_downloading_percent">Downloading: %1$d%%</string>
+    <string name="update_ready_to_install">APK downloaded and verified. Tap Install.</string>
+    <string name="update_permission_required">Permission to install apps from this source is required.</string>
+    <string name="update_up_to_date">You are using the latest version.</string>
+    <string name="update_check_failed">Failed to check for updates.</string>
+    <string name="update_download_failed">Failed to download the update.</string>
+    <string name="update_verify_failed">File checksum verification failed.</string>
 </resources>

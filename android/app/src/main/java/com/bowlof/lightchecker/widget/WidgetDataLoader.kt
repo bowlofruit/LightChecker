@@ -3,7 +3,6 @@ package com.bowlof.lightchecker.widget
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import com.bowlof.lightchecker.BuildConfig
 import com.bowlof.lightchecker.R
 import com.bowlof.lightchecker.data.local.db.LightCheckerDatabase
 import com.bowlof.lightchecker.data.local.db.OutageSlotEntity
@@ -12,7 +11,6 @@ import com.bowlof.lightchecker.data.theme.ThemePreferences
 import com.bowlof.lightchecker.domain.model.AppThemeConfig
 import com.bowlof.lightchecker.domain.model.OutageInterval
 import com.bowlof.lightchecker.domain.time.KyivTime
-import com.bowlof.lightchecker.presentation.util.DemoSchedulePreview
 import com.bowlof.lightchecker.presentation.util.OutageIntervalFormatter
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -71,16 +69,11 @@ internal class WidgetDataLoader(
         val locationFlow = db.savedLocationDao().observeAll().map { all ->
             resolveTargetPlace(all, boundRegion, boundQueue)
         }
-        val demoFlow = if (BuildConfig.DEBUG) {
-            prefsDataStore.data.map { it[DemoSchedulePreview.uiDemoScheduleKey] == true }
-        } else {
-            flowOf(false)
-        }
         val themeFlow = prefsDataStore.data.map { ThemePreferences.fromPreferences(it) }
 
-        return combine(locationFlow, demoFlow, themeFlow) { place, demo, theme ->
-            Triple(place, demo, theme)
-        }.flatMapLatest { (place, demoSchedule, themeConfig) ->
+        return combine(locationFlow, themeFlow) { place, theme ->
+            place to theme
+        }.flatMapLatest { (place, themeConfig) ->
             if (place == null) {
                 flowOf(
                     WidgetData(
@@ -97,14 +90,13 @@ internal class WidgetDataLoader(
                 db.outageSlotDao()
                     .observeSlots(place.regionId, place.queueId, targetDay)
                     .flatMapLatest { slots ->
-                        slotBoundaryTickerFlow(slots, demoSchedule, showTomorrow).map {
+                        slotBoundaryTickerFlow(slots, showTomorrow).map {
                             buildWidgetData(
                                 place = place,
                                 dayLabelFull = dayLabelFull,
                                 dayLabelShort = dayLabelShort,
                                 showTomorrow = showTomorrow,
                                 slots = slots,
-                                demoSchedule = demoSchedule,
                                 themeConfig = themeConfig,
                             )
                         }
@@ -115,11 +107,10 @@ internal class WidgetDataLoader(
 
     private fun slotBoundaryTickerFlow(
         slots: List<OutageSlotEntity>,
-        demoSchedule: Boolean,
         showTomorrow: Boolean,
     ): Flow<Unit> = flow {
         emit(Unit)
-        if (showTomorrow || demoSchedule) return@flow
+        if (showTomorrow) return@flow
         while (true) {
             delay(millisUntilNextSlotBoundary(slots).milliseconds)
             emit(Unit)
@@ -154,34 +145,23 @@ internal class WidgetDataLoader(
         return all.firstOrNull { it.isWidgetPrimary } ?: all.firstOrNull()
     }
 
-    @Suppress("LongParameterList")
     private fun buildWidgetData(
         place: SavedLocationEntity,
         dayLabelFull: String,
         dayLabelShort: String,
         showTomorrow: Boolean,
         slots: List<OutageSlotEntity>,
-        demoSchedule: Boolean,
         themeConfig: AppThemeConfig,
     ): WidgetData {
         val now = ZonedDateTime.now(KyivTime.zone)
         val nowMinute = now.hour * 60 + now.minute
 
-        val items = if (demoSchedule) {
-            DemoSchedulePreview.intervals.map { interval ->
-                WidgetSlotItem(
-                    label = OutageIntervalFormatter.format(interval),
-                    state = slotStateFor(interval.startMinute, interval.endMinute, nowMinute, showTomorrow),
-                )
-            }
-        } else {
-            slots.map { slot ->
-                val interval = OutageInterval(slot.startMinute, slot.endMinute)
-                WidgetSlotItem(
-                    label = OutageIntervalFormatter.format(interval),
-                    state = slotStateFor(slot.startMinute, slot.endMinute, nowMinute, showTomorrow),
-                )
-            }
+        val items = slots.map { slot ->
+            val interval = OutageInterval(slot.startMinute, slot.endMinute)
+            WidgetSlotItem(
+                label = OutageIntervalFormatter.format(interval),
+                state = slotStateFor(slot.startMinute, slot.endMinute, nowMinute, showTomorrow),
+            )
         }
 
         val emptyMessage = if (items.isEmpty()) {

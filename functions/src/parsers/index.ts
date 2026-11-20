@@ -1,6 +1,5 @@
 import { ScheduleParser } from "./types";
 import { RegexTimeParser } from "./regexTimeParser";
-import { DtekHtmlParser } from "./dtekHtmlParser";
 import { OcrImageParser } from "./ocrImageParser";
 import { CherkasyTelegramParser } from "./cherkasyTelegramParser";
 import { DtekTelegramParser } from "./dtekTelegramParser";
@@ -9,7 +8,6 @@ import { KharkivTelegramParser } from "./kharkivTelegramParser";
 
 const parsers: Record<string, ScheduleParser> = {
   regex: new RegexTimeParser(),
-  dtek_html: new DtekHtmlParser(),
   image_ocr: new OcrImageParser(),
   cherkasy_telegram: new CherkasyTelegramParser(),
   dtek_kyiv: new DtekTelegramParser("kyiv"),

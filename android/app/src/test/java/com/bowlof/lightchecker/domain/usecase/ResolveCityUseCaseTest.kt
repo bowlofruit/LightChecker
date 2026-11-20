@@ -12,6 +12,8 @@ class ResolveCityUseCaseTest {
     private val catalog = listOf(
         CatalogCity("kyiv", "Київ", emptyList()),
         CatalogCity("lviv", "Львів", emptyList()),
+        CatalogCity("kharkiv", "Харків", emptyList()),
+        CatalogCity("ivano_frankivsk", "Івано-Франківськ", emptyList()),
     )
 
     @Test
@@ -25,7 +27,21 @@ class ResolveCityUseCaseTest {
     }
 
     @Test
-    fun `null for blank locality`() {
+    fun `matches kharkiv with prefix or district`() {
+        assertEquals(2, useCase.resolveIndex(catalog, "м. Харків"))
+        assertEquals(2, useCase.resolveIndex(catalog, "Харківський район"))
+        assertEquals(2, useCase.resolveIndex(catalog, "Kharkiv"))
+    }
+
+    @Test
+    fun `matches dynamically added hyphenated city`() {
+        assertEquals(3, useCase.resolveIndex(catalog, "Ivano-Frankivsk"))
+        assertEquals(3, useCase.resolveIndex(catalog, "місто Івано-Франківськ"))
+    }
+
+    @Test
+    fun `null for blank or too short locality`() {
         assertNull(useCase.resolveIndex(catalog, "   "))
+        assertNull(useCase.resolveIndex(catalog, "к"))
     }
 }
