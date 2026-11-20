@@ -43,7 +43,7 @@ function formatDayEntry(dayKey, entry) {
 async function exportStaticApi(db) {
   const catalogPath = path.resolve(
     __dirname,
-    "../../app/src/main/assets/cities_queues.json",
+    "../../android/app/src/main/assets/cities_queues.json",
   );
   const catalog = JSON.parse(fs.readFileSync(catalogPath, "utf8"));
   const snap = await db.collection("schedules").get();

@@ -1,48 +1,26 @@
-# Android Studio / Kotlin / Gradle (репозиторій LightChecker)
-
-# Gradle
-.gradle/
-**/build/
-gradle-app.setting
-!gradle-wrapper.jar
-.gradletasknamecache
-
-# Android Studio / IntelliJ
-.idea/
-*.iml
-*.ipr
-*.iws
-out/
-.idea/caches/
-.idea/shelf/
-.idea/workspace.xml
-.idea/navEditor.xml
-.idea/assetWizardSettings.xml
-
-# Local config (SDK path, тощо)
-local.properties
-*.local
-
-# Firebase (тримати локально, не комітити)
-google-services.json
-GoogleService-Info.plist
-firebase-sa.json
-*.keystore
-*.jks
-
-# Android build / кеш
-*.dex
-*.class
-.externalNativeBuild/
-.cxx/
-*.hprof
-captures/
-
-# Kotlin
-*.kotlin_module
-
-# OS
+# OS & IDE
 .DS_Store
 Thumbs.db
+.idea/
+*.iml
+.vscode/
 
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/google-services.json
+*.jks
+*.keystore
+
+# Firebase & Functions
+functions/node_modules/
+functions/lib/
+functions/*.log
+hosting/
+.firebase/
+firebase-debug.log*
+
+# AI / Graphify
 graphify-out/

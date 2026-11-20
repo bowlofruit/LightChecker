@@ -28,16 +28,16 @@ jobs:
         id: cache-node-modules
         uses: actions/cache@v5
         with:
-          path: LightChecker/functions/node_modules
-          key: ${{ runner.os }}-${{ runner.arch }}-fn-nm-node24-${{ hashFiles('LightChecker/functions/package-lock.json') }}
+          path: functions/node_modules
+          key: ${{ runner.os }}-${{ runner.arch }}-fn-nm-node24-${{ hashFiles('functions/package-lock.json') }}
 
       - name: Install dependencies
         if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        working-directory: LightChecker/functions
+        working-directory: functions
         run: npm ci
 
       - name: Build TypeScript
-        working-directory: LightChecker/functions
+        working-directory: functions
         run: npm run build
 
       - name: Write Firebase credentials
@@ -48,7 +48,7 @@ jobs:
 
       - name: Run schedule update
         id: populate
-        working-directory: LightChecker/functions
+        working-directory: functions
         env:
           GOOGLE_APPLICATION_CREDENTIALS: /tmp/firebase-sa.json
           FORCE_API_EXPORT: ${{ github.event_name == 'workflow_dispatch' }}
@@ -68,7 +68,6 @@ jobs:
 
       - name: Deploy static JSON API to Firebase Hosting
         if: steps.populate.outputs.deploy_hosting == 'true'
-        working-directory: LightChecker
         env:
           GOOGLE_APPLICATION_CREDENTIALS: /tmp/firebase-sa.json
         run: /tmp/fb-tools/node_modules/.bin/firebase deploy --only hosting --project lightchecker-ebe94 --non-interactive

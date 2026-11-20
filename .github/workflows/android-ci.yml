@@ -4,17 +4,17 @@ on:
   push:
     branches: [main]
     paths:
-      - "LightChecker/app/**"
-      - "LightChecker/gradle/**"
-      - "LightChecker/*.gradle.kts"
-      - "LightChecker/gradle.properties"
+      - "android/app/**"
+      - "android/gradle/**"
+      - "android/*.gradle.kts"
+      - "android/gradle.properties"
       - ".github/workflows/android-ci.yml"
   pull_request:
     paths:
-      - "LightChecker/app/**"
-      - "LightChecker/gradle/**"
-      - "LightChecker/*.gradle.kts"
-      - "LightChecker/gradle.properties"
+      - "android/app/**"
+      - "android/gradle/**"
+      - "android/*.gradle.kts"
+      - "android/gradle.properties"
       - ".github/workflows/android-ci.yml"
 
 concurrency:
@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: LightChecker
+        working-directory: android
     steps:
       - uses: actions/checkout@v5
 
