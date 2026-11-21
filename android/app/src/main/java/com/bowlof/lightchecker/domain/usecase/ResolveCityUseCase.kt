@@ -15,14 +15,15 @@ class ResolveCityUseCase @Inject constructor() {
         }
         if (exactIdx >= 0) return exactIdx
 
-        val partialIdx = catalog.indexOfFirst { city ->
-            val name = normalize(city.displayName)
-            val id = normalize(city.cityId)
-            loc.contains(name) ||
-                    loc.contains(id) ||
-                    (loc.length >= MIN_PREFIX_LEN && name.contains(loc))
-        }
+        val partialIdx = catalog.indexOfFirst { city -> matchesPartial(loc, city) }
         return partialIdx.takeIf { it >= 0 }
+    }
+
+    private fun matchesPartial(loc: String, city: CatalogCity): Boolean {
+        val name = normalize(city.displayName)
+        val id = normalize(city.cityId)
+        if (loc.contains(name) || loc.contains(id)) return true
+        return loc.length >= MIN_PREFIX_LEN && name.contains(loc)
     }
 
     private fun normalize(raw: String): String =

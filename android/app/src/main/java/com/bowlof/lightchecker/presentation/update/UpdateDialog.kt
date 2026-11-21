@@ -67,129 +67,161 @@ fun AppUpdateDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(stringResource(R.string.update_dialog_title, info.versionName))
-        },
+        title = { Text(stringResource(R.string.update_dialog_title, info.versionName)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (info.changelog.isNotEmpty()) {
-                    Text(
-                        text = info.changelog,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 220.dp)
-                            .verticalScroll(rememberScrollState()),
-                    )
-                }
-
-                when (val state = uiState.downloadState) {
-                    is UpdateDownloadState.Downloading -> {
-                        if (state.progress >= 0f) {
-                            LinearProgressIndicator(
-                                progress = { state.progress },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.update_downloading_percent,
-                                    (state.progress * 100f).roundToInt(),
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        } else {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                            Text(
-                                text = stringResource(R.string.update_downloading),
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                    }
-
-                    is UpdateDownloadState.ReadyToInstall -> {
-                        val hintRes = if (canInstall) {
-                            R.string.update_ready_to_install
-                        } else {
-                            R.string.update_permission_required
-                        }
-                        Text(
-                            text = stringResource(hintRes),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-
-                    is UpdateDownloadState.Error -> {
-                        Text(
-                            text = state.message,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-
-                    is UpdateDownloadState.Idle -> Unit
-                }
-            }
+            UpdateDialogBody(
+                changelog = info.changelog,
+                downloadState = uiState.downloadState,
+                canInstall = canInstall,
+            )
         },
         confirmButton = {
-            when (val state = uiState.downloadState) {
-                is UpdateDownloadState.Idle -> {
-                    Button(onClick = onStartDownload) {
-                        Text(stringResource(R.string.update_action_download))
-                    }
-                }
-                is UpdateDownloadState.Error -> {
-                    Button(onClick = onStartDownload) {
-                        Text(stringResource(R.string.update_action_retry))
-                    }
-                }
-                is UpdateDownloadState.Downloading -> {
-                    Button(onClick = {}, enabled = false) {
-                        Text(stringResource(R.string.update_downloading))
-                    }
-                }
-                is UpdateDownloadState.ReadyToInstall -> {
-                    Button(
-                        onClick = {
-                            canInstall = context.packageManager.canRequestPackageInstalls()
-                            if (canInstall) {
-                                launchApkInstaller(context, state.apkFile)
-                            } else {
-                                val settingsIntent = Intent(
-                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                    Uri.parse("package:${context.packageName}"),
-                                )
-                                unknownSourcesLauncher.launch(settingsIntent)
-                            }
-                        },
-                    ) {
-                        Text(
-                            stringResource(
-                                if (canInstall) {
-                                    R.string.update_action_install
-                                } else {
-                                    R.string.update_action_allow_and_install
-                                },
-                            ),
+            UpdateDialogConfirmButton(
+                downloadState = uiState.downloadState,
+                canInstall = canInstall,
+                onStartDownload = onStartDownload,
+                onInstallOrRequestPermission = { apkFile ->
+                    canInstall = context.packageManager.canRequestPackageInstalls()
+                    if (canInstall) {
+                        launchApkInstaller(context, apkFile)
+                    } else {
+                        val settingsIntent = Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:${context.packageName}"),
                         )
+                        unknownSourcesLauncher.launch(settingsIntent)
                     }
-                }
-            }
+                },
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(
-                    stringResource(
-                        if (uiState.downloadState is UpdateDownloadState.Downloading) {
-                            R.string.update_action_cancel
-                        } else {
-                            R.string.update_action_later
-                        },
-                    ),
-                )
-            }
+            UpdateDialogDismissButton(
+                isDownloading = uiState.downloadState is UpdateDownloadState.Downloading,
+                onDismiss = onDismiss,
+            )
         },
     )
+}
+
+@Composable
+private fun UpdateDialogBody(
+    changelog: String,
+    downloadState: UpdateDownloadState,
+    canInstall: Boolean,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (changelog.isNotEmpty()) {
+            Text(
+                text = changelog,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 220.dp)
+                    .verticalScroll(rememberScrollState()),
+            )
+        }
+
+        when (downloadState) {
+            is UpdateDownloadState.Downloading -> UpdateDownloadProgress(downloadState.progress)
+            is UpdateDownloadState.ReadyToInstall -> UpdateReadyHint(canInstall)
+            is UpdateDownloadState.Error -> {
+                Text(
+                    text = downloadState.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            is UpdateDownloadState.Idle -> Unit
+        }
+    }
+}
+
+@Composable
+private fun UpdateDownloadProgress(progress: Float) {
+    if (progress >= 0f) {
+        LinearProgressIndicator(
+            progress = { progress },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            text = stringResource(
+                R.string.update_downloading_percent,
+                (progress * 100f).roundToInt(),
+            ),
+            style = MaterialTheme.typography.labelMedium,
+        )
+    } else {
+        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        Text(
+            text = stringResource(R.string.update_downloading),
+            style = MaterialTheme.typography.labelMedium,
+        )
+    }
+}
+
+@Composable
+private fun UpdateReadyHint(canInstall: Boolean) {
+    val hintRes = if (canInstall) {
+        R.string.update_ready_to_install
+    } else {
+        R.string.update_permission_required
+    }
+    Text(
+        text = stringResource(hintRes),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun UpdateDialogConfirmButton(
+    downloadState: UpdateDownloadState,
+    canInstall: Boolean,
+    onStartDownload: () -> Unit,
+    onInstallOrRequestPermission: (File) -> Unit,
+) {
+    when (downloadState) {
+        is UpdateDownloadState.Idle -> {
+            Button(onClick = onStartDownload) {
+                Text(stringResource(R.string.update_action_download))
+            }
+        }
+        is UpdateDownloadState.Error -> {
+            Button(onClick = onStartDownload) {
+                Text(stringResource(R.string.update_action_retry))
+            }
+        }
+        is UpdateDownloadState.Downloading -> {
+            Button(onClick = {}, enabled = false) {
+                Text(stringResource(R.string.update_downloading))
+            }
+        }
+        is UpdateDownloadState.ReadyToInstall -> {
+            val labelRes = if (canInstall) {
+                R.string.update_action_install
+            } else {
+                R.string.update_action_allow_and_install
+            }
+            Button(onClick = { onInstallOrRequestPermission(downloadState.apkFile) }) {
+                Text(stringResource(labelRes))
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateDialogDismissButton(
+    isDownloading: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val labelRes = if (isDownloading) {
+        R.string.update_action_cancel
+    } else {
+        R.string.update_action_later
+    }
+    TextButton(onClick = onDismiss) {
+        Text(stringResource(labelRes))
+    }
 }
 
 private fun launchApkInstaller(context: Context, apkFile: File) {

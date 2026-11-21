@@ -19,6 +19,7 @@ import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.security.MessageDigest
@@ -133,31 +134,8 @@ class AppUpdateRepositoryImpl internal constructor(
         try {
             val digest = MessageDigest.getInstance("SHA-256")
             streamOpener(apkUrl).use { remote ->
-                val totalBytes = remote.contentLength
-                var downloaded = 0L
-                var lastReportedPercent = -1
-                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-
-                if (totalBytes <= 0L) onProgress(-1f) else onProgress(0f)
-
                 tempFile.outputStream().use { output ->
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val read = remote.inputStream.read(buffer)
-                        if (read <= 0) break
-                        output.write(buffer, 0, read)
-                        digest.update(buffer, 0, read)
-                        downloaded += read
-
-                        if (totalBytes > 0L) {
-                            val percent = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
-                            if (percent != lastReportedPercent) {
-                                lastReportedPercent = percent
-                                onProgress((downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
-                            }
-                        }
-                    }
-                    output.flush()
+                    copyStreamWithDigest(remote, output, digest, onProgress)
                 }
             }
 
@@ -170,6 +148,49 @@ class AppUpdateRepositoryImpl internal constructor(
             tempFile.delete()
             throw t
         }
+    }
+
+    private suspend fun copyStreamWithDigest(
+        remote: RemoteStream,
+        output: OutputStream,
+        digest: MessageDigest,
+        onProgress: (Float) -> Unit,
+    ) {
+        val totalBytes = remote.contentLength
+        var downloaded = 0L
+        var lastReportedPercent = -1
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+
+        if (totalBytes <= 0L) onProgress(-1f) else onProgress(0f)
+
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val read = remote.inputStream.read(buffer)
+            if (read <= 0) break
+            output.write(buffer, 0, read)
+            digest.update(buffer, 0, read)
+            downloaded += read
+            lastReportedPercent = emitProgressIfChanged(
+                downloaded = downloaded,
+                totalBytes = totalBytes,
+                lastReportedPercent = lastReportedPercent,
+                onProgress = onProgress,
+            )
+        }
+        output.flush()
+    }
+
+    private fun emitProgressIfChanged(
+        downloaded: Long,
+        totalBytes: Long,
+        lastReportedPercent: Int,
+        onProgress: (Float) -> Unit,
+    ): Int {
+        if (totalBytes <= 0L) return lastReportedPercent
+        val percent = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
+        if (percent == lastReportedPercent) return lastReportedPercent
+        onProgress((downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
+        return percent
     }
 
     override suspend fun cleanupOldApks() {
@@ -235,7 +256,9 @@ class AppUpdateRepositoryImpl internal constructor(
             require(currentUrl.protocol.equals("https", ignoreCase = true)) {
                 "Only HTTPS URLs are allowed"
             }
-            for (hop in 0..MAX_REDIRECTS) {
+            var redirectsLeft = MAX_REDIRECTS
+            while (redirectsLeft >= 0) {
+                redirectsLeft--
                 val conn = (currentUrl.openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = NETWORK_TIMEOUT_MS
