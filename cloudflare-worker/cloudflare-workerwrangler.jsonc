@@ -1,0 +1,8 @@
+{
+  "name": "lightchecker",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "kv_namespaces": [
+    { "binding": "SCHEDULES_KV" }
+  ]
+}

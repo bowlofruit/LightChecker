@@ -1,38 +1,27 @@
+import {
+  extractTelegramPosts,
+  fetchTelegramChannelHtml,
+} from "./telegramHtml";
+import {
+  extractDashTimeRanges,
+  extractWordTimeRanges,
+} from "./timeRangeUtils";
 import { ScheduleParser } from "./types";
 
+const CHERKASY_CHANNEL = "pat_cherkasyoblenergo";
 const INDIVIDUAL_SECTION_HEADER_RE =
   /^(?:🔹\s*)?(?:Тимчасові\s+)?індивідуальні\s+графіки/iu;
 const OBLAST_SECTION_HEADER_RE =
   /^(?:🔹\s*)?Години\s+відсутності.*по\s+області/iu;
+const CHERKASY_QUEUE_LINE_RE = /^(\d+\.\d+)(?:\s+|[:\-–—]\s*)(.+)/;
 
 export async function fetchCherkasyChannelHtml(): Promise<string> {
-  const res = await fetch("https://t.me/s/pat_cherkasyoblenergo", {
-    headers: { "User-Agent": "LightChecker-Functions/1.0" },
-    signal: AbortSignal.timeout(15000),
-  });
-  return res.text();
+  return fetchTelegramChannelHtml(CHERKASY_CHANNEL);
 }
 
 export function extractCherkasyMessagesFromHtml(html: string): string[] {
-  const msgRe =
-    /<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/g;
-  const messages: string[] = [];
-  let m: RegExpExecArray | null;
-  while ((m = msgRe.exec(html)) !== null) {
-    const text = m[1]
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<[^>]+>/g, "")
-      .replace(/&nbsp;/g, " ")
-      .replace(/&amp;/g, "&")
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/&quot;/g, '"')
-      .trim();
-    messages.push(text);
-  }
-  return messages;
+  return extractTelegramPosts(html, CHERKASY_CHANNEL).map((p) => p.text);
 }
-
 
 export function filterCherkasyOblastLines(text: string): string[] {
   const kept: string[] = [];
@@ -58,6 +47,12 @@ export function filterCherkasyOblastLines(text: string): string[] {
   return kept;
 }
 
+export function hasCherkasyQueueLine(text: string): boolean {
+  return filterCherkasyOblastLines(text).some((line) =>
+    /^\d+\.\d+(?:\s+|[:\-–—]\s*).*\d{1,2}:\d{2}/.test(line),
+  );
+}
+
 export class CherkasyTelegramParser implements ScheduleParser {
   constructor(private readonly targetQueueId?: string) {}
 
@@ -68,44 +63,16 @@ export class CherkasyTelegramParser implements ScheduleParser {
 
     let foundQueueLines = false;
     for (const line of lines) {
-      const lineMatch = line.match(/^(\d+\.\d+)\s+(.+)/);
+      const lineMatch = line.match(CHERKASY_QUEUE_LINE_RE);
       if (!lineMatch) continue;
       foundQueueLines = true;
-      const queueId = lineMatch[1];
-      if (this.targetQueueId && queueId !== this.targetQueueId) continue;
-      pairs.push(...extractTimeRanges(lineMatch[2]));
+      if (this.targetQueueId && lineMatch[1] !== this.targetQueueId) continue;
+      pairs.push(...extractDashTimeRanges(lineMatch[2]!));
     }
 
     if (foundQueueLines) return pairs;
-
-    const oblastText = lines.join("\n");
-    const gopRe = /з\s+(\d{1,2}):(\d{2})\s+до\s+(\d{1,2}):(\d{2})/g;
-    let gopMatch: RegExpExecArray | null;
-    while ((gopMatch = gopRe.exec(oblastText)) !== null) {
-      const startMin = parseInt(gopMatch[1], 10) * 60 + parseInt(gopMatch[2], 10);
-      const endMin = parseInt(gopMatch[3], 10) * 60 + parseInt(gopMatch[4], 10);
-      if (startMin <= endMin && endMin <= 1440) {
-        pairs.push([startMin, endMin]);
-      }
-    }
-
-    return pairs;
+    return extractWordTimeRanges(lines.join("\n"));
   }
-}
-
-/** Extract all "HH:MM - HH:MM" ranges from a string fragment. */
-function extractTimeRanges(fragment: string): [number, number][] {
-  const re = /(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})/g;
-  const results: [number, number][] = [];
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(fragment)) !== null) {
-    const startMin = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
-    const endMin = parseInt(m[3], 10) * 60 + parseInt(m[4], 10);
-    if (startMin <= endMin && endMin <= 1440) {
-      results.push([startMin, endMin]);
-    }
-  }
-  return results;
 }
 
 export function parseAllQueues(
@@ -113,14 +80,12 @@ export function parseAllQueues(
 ): Map<string, [number, number][]> {
   const result = new Map<string, [number, number][]>();
   for (const line of filterCherkasyOblastLines(text)) {
-    const lineMatch = line.match(/^(\d+\.\d+)\s+(.+)/);
+    const lineMatch = line.match(CHERKASY_QUEUE_LINE_RE);
     if (!lineMatch) continue;
-    const queueId = lineMatch[1];
-    const intervals = extractTimeRanges(lineMatch[2]);
+    const queueId = lineMatch[1]!;
     const list = result.get(queueId) ?? [];
-    list.push(...intervals);
+    list.push(...extractDashTimeRanges(lineMatch[2]!));
     result.set(queueId, list);
   }
-
   return result;
 }

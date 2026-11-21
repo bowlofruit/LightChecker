@@ -37,6 +37,29 @@ describe("parseAllKharkivQueues", () => {
       [1140, 1350],
     ]);
   });
+
+  it("parses kharkivenergy paired queues and z..do wording", () => {
+    const text = [
+      "1.1 – 16:00–19:30;;",
+      "2.1, 2.2 – 07:00–09:00 та 16:00–19:30;;",
+      "3.1 черга — світла не буде з 19:00 до 21:00;;",
+      "5.1, 5.2 черги — вимкнень не буде;;",
+    ].join("\n");
+
+    const queues = parseAllKharkivQueues(text);
+    assert.deepStrictEqual(queues.get("1.1"), [[960, 1170]]);
+    assert.deepStrictEqual(queues.get("2.1"), [
+      [420, 540],
+      [960, 1170],
+    ]);
+    assert.deepStrictEqual(queues.get("2.2"), [
+      [420, 540],
+      [960, 1170],
+    ]);
+    assert.deepStrictEqual(queues.get("3.1"), [[1140, 1260]]);
+    assert.deepStrictEqual(queues.get("5.1"), []);
+    assert.deepStrictEqual(queues.get("5.2"), []);
+  });
 });
 
 describe("pickKharkivScheduleMessage", () => {

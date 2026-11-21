@@ -53,8 +53,10 @@ describe("collectLvivScheduleCandidates", () => {
 });
 
 describe("lvivCandidatesFingerprint", () => {
-  it("joins post ids", () => {
-    const html = page(block("10", 0, "a"), block("20", 0, "b"));
-    assert.equal(lvivCandidatesFingerprint(html), "lvivoblenergo|20|10");
+  it("joins post ids with image hash and changes when image url changes", () => {
+    const fp1 = lvivCandidatesFingerprint(page(block("10", 0, "a"), block("20", 0, "b")));
+    const fp2 = lvivCandidatesFingerprint(page(block("10", 0, "a"), block("20", 0, "b2")));
+    assert.match(fp1, /^lvivoblenergo\|20:[0-9a-f]{8}\|10:[0-9a-f]{8}$/);
+    assert.notEqual(fp1, fp2);
   });
 });

@@ -36,6 +36,15 @@ import {
 export const META_COLLECTION = "populate_meta";
 export const META_DOC_ID = "telegram_sources";
 
+const ALL_STANDARD_QUEUES = [
+  "1.1", "1.2",
+  "2.1", "2.2",
+  "3.1", "3.2",
+  "4.1", "4.2",
+  "5.1", "5.2",
+  "6.1", "6.2",
+] as const;
+
 export interface CityResult {
   regionId: string;
   queuesUpdated: number;
@@ -257,6 +266,14 @@ async function processCherkasyFromHtml(
     const allQueues = cherkasyParseAll(scheduleMsg);
     if (allQueues.size === 0) {
       return { regionId: "cherkasy", queuesUpdated: 0, queuesSkipped: 0 };
+    }
+
+    if (allQueues.size >= 4) {
+      for (const q of ALL_STANDARD_QUEUES) {
+        if (!allQueues.has(q)) {
+          allQueues.set(q, []);
+        }
+      }
     }
 
     const { updated, skipped } = await writeCityQueues(

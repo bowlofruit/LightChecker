@@ -1,6 +1,12 @@
 import { extractDtekScheduleDayYyyymmdd } from "../dtekPostDate";
 import { fetchImage } from "./imageFetch";
 import { ocrImage, type OcrRecognizeFn } from "./ocrImage";
+import {
+  extractTelegramPosts,
+  fetchTelegramChannelHtml,
+  shortSha256,
+  type TelegramChannelPost,
+} from "./telegramHtml";
 import { ScheduleParser } from "./types";
 
 export type DtekScheduleParseResult = {
@@ -8,21 +14,16 @@ export type DtekScheduleParseResult = {
   queues: Map<string, [number, number][]>;
 };
 
+export type ChannelPost = TelegramChannelPost;
+
 export { extractDtekScheduleDayYyyymmdd, sliceDtekTextForRegion } from "../dtekPostDate";
 
+const DTEK_CHANNEL = "dtek_ua";
 const REGION_KEYWORDS: Record<string, string> = {
   "Київщин": "kyiv",
   "Одещин": "odesa",
   "Дніпропетровщин": "dnipro",
 };
-
-export interface ChannelPost {
-  postId: string;
-  text: string;
-  imageUrls: string[];
-}
-
-const DTEK_CHANNEL = "dtek_ua";
 
 export function fingerprintDtekForRegion(
   posts: ChannelPost[],
@@ -30,12 +31,12 @@ export function fingerprintDtekForRegion(
 ): string | null {
   const targetPosts = posts.filter((p) => {
     if (!/графік|відключен/i.test(p.text)) return false;
-    const regionId = detectRegionFromText(p.text);
-    return regionId === targetRegionId;
+    return detectRegionFromText(p.text) === targetRegionId;
   });
   if (targetPosts.length === 0) return null;
-  const latest = targetPosts[targetPosts.length - 1];
-  return `${DTEK_CHANNEL}/${latest.postId}`;
+  const latest = targetPosts[targetPosts.length - 1]!;
+  const hash = shortSha256(`${latest.text}|${latest.imageUrls.join(",")}`);
+  return `${DTEK_CHANNEL}/${latest.postId}#${hash}`;
 }
 
 export class DtekTelegramParser implements ScheduleParser {
@@ -62,15 +63,14 @@ export class DtekTelegramParser implements ScheduleParser {
 
     const targetPosts = posts.filter((p) => {
       if (!/графік|відключен/i.test(p.text)) return false;
-      const regionId = detectRegionFromText(p.text);
-      return regionId === this.targetRegionId;
+      return detectRegionFromText(p.text) === this.targetRegionId;
     });
 
     if (targetPosts.length === 0) {
       return { scheduleDayYyyymmdd: null, queues: result };
     }
 
-    const latest = targetPosts[targetPosts.length - 1];
+    const latest = targetPosts[targetPosts.length - 1]!;
     const scheduleDayYyyymmdd = extractDtekScheduleDayYyyymmdd(
       latest.text,
       this.targetRegionId,
@@ -104,50 +104,14 @@ export class DtekTelegramParser implements ScheduleParser {
   }
 }
 
-/** Fetch t.me/s/dtek_ua public preview page. */
 export async function fetchDtekChannelHtml(): Promise<string> {
-  const res = await fetch("https://t.me/s/dtek_ua", {
-    headers: { "User-Agent": "LightChecker-Functions/1.0" },
-    signal: AbortSignal.timeout(15000),
-  });
-  return res.text();
+  return fetchTelegramChannelHtml(DTEK_CHANNEL);
 }
 
-/** Parse channel HTML into structured posts. */
 export function parseDtekChannelPosts(html: string): ChannelPost[] {
-  const posts: ChannelPost[] = [];
-  const blocks = html.split("tgme_widget_message_wrap");
-
-  for (const block of blocks) {
-    const postMatch = block.match(/data-post="dtek_ua\/(\d+)"/);
-    if (!postMatch) continue;
-
-    const textMatch = block.match(
-      /tgme_widget_message_text[^>]*>([\s\S]*?)<\/div>/,
-    );
-    const text = textMatch
-      ? textMatch[1]
-          .replace(/<br\s*\/?>/gi, " ")
-          .replace(/<[^>]+>/g, "")
-          .trim()
-      : "";
-
-    const imageUrls: string[] = [];
-    const imgRe = /https:\/\/cdn[^"'\s)]+\.(?:jpg|jpeg|png|webp)/gi;
-    let im: RegExpExecArray | null;
-    while ((im = imgRe.exec(block)) !== null) {
-      if (!im[0].includes("emoji")) {
-        imageUrls.push(im[0]);
-      }
-    }
-
-    posts.push({ postId: postMatch[1], text, imageUrls });
-  }
-
-  return posts;
+  return extractTelegramPosts(html, DTEK_CHANNEL, " ");
 }
 
-/** Detect region from post text (not OCR). */
 function detectRegionFromText(text: string): string | null {
   for (const [keyword, regionId] of Object.entries(REGION_KEYWORDS)) {
     if (text.includes(keyword)) return regionId;
@@ -165,7 +129,7 @@ function parseDtekScheduleText(
     .filter(Boolean);
 
   for (let i = 0; i < lines.length; i++) {
-    const queueIds = extractQueueIds(lines[i]);
+    const queueIds = extractQueueIds(lines[i]!);
     if (queueIds.length === 0) continue;
 
     const timeLine = findTimeLine(lines, i + 1, 3);
@@ -182,7 +146,7 @@ function extractQueueIds(line: string): string[] {
   const ids: string[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(line)) !== null) {
-    let minor = m[2];
+    let minor = m[2]!;
     if (parseInt(minor, 10) > 2) minor = "1";
     ids.push(`${m[1]}.${minor}`);
   }
@@ -199,7 +163,9 @@ function findTimeLine(
     i < Math.min(lines.length, startIdx + maxLookahead);
     i++
   ) {
-    if (/\d{1,2}[:.]\d{2}/.test(lines[i]) || /3\d{4,5}/.test(lines[i])) return lines[i];
+    if (/\d{1,2}[:.]\d{2}/.test(lines[i]!) || /3\d{4,5}/.test(lines[i]!)) {
+      return lines[i]!;
+    }
   }
   return null;
 }
@@ -227,10 +193,10 @@ function assignByPosition(
     /(\d{1,2})[:.:](\d{2})\s*(?:до|по)\s*(\d{1,2})[:.:](\d{2})/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(normalized)) !== null) {
-    const startMin = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
-    let endMin = parseInt(m[3], 10) * 60 + parseInt(m[4], 10);
+    const startMin = parseInt(m[1]!, 10) * 60 + parseInt(m[2]!, 10);
+    let endMin = parseInt(m[3]!, 10) * 60 + parseInt(m[4]!, 10);
     if (endMin < startMin && endMin < 360) {
-      endMin = parseInt(m[3] + "1", 10) * 60 + parseInt(m[4], 10);
+      endMin = parseInt(m[3]! + "1", 10) * 60 + parseInt(m[4]!, 10);
     }
     if (startMin >= endMin || endMin > 1440) continue;
 
@@ -238,7 +204,7 @@ function assignByPosition(
       Math.floor(m.index / segmentWidth),
       queueIds.length - 1,
     );
-    const queueId = queueIds[segmentIdx];
+    const queueId = queueIds[segmentIdx]!;
     const list = result.get(queueId) ?? [];
     list.push([startMin, endMin]);
     result.set(queueId, list);

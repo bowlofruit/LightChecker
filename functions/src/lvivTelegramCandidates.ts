@@ -1,3 +1,5 @@
+import { extractTelegramPosts, shortSha256 } from "./parsers/telegramHtml";
+
 const LVIV_CHANNEL = "lvivoblenergo";
 
 /** Скільки останніх постів-кандидатів переглядаємо (від новішого до старішого). */
@@ -10,43 +12,24 @@ export type LvivScheduleCandidate = {
 
 /**
  * Пости з коротким текстом і картинкою графіка.
- * У HTML t.me/s/ зазвичай від старого до нового; повертаємо від **новішого** до старішого.
+ * Повертаємо від **новішого** до старішого.
  */
 export function collectLvivScheduleCandidates(
   html: string,
   maxPosts = LVIV_MAX_SCHEDULE_CANDIDATES,
 ): LvivScheduleCandidate[] {
-  const blocks = html.split("tgme_widget_message_wrap");
+  const posts = extractTelegramPosts(html, LVIV_CHANNEL);
   const chronological: LvivScheduleCandidate[] = [];
 
-  for (const block of blocks) {
-    const postMatch = block.match(
-      new RegExp(`data-post="${LVIV_CHANNEL}/(\\d+)"`),
-    );
-    if (!postMatch) continue;
-
-    const textMatch = block.match(
-      /tgme_widget_message_text[^>]*>([\s\S]*?)<\/div>/,
-    );
-    const text = textMatch
-      ? textMatch[1].replace(/<[^>]+>/g, "").trim()
-      : "";
-    if (text.length > 10) continue;
-
-    let lastImg: string | null = null;
-    const imgRe = /https:\/\/cdn[^"'\s)]+\.(?:jpg|jpeg|png|webp)/gi;
-    let im: RegExpExecArray | null;
-    while ((im = imgRe.exec(block)) !== null) {
-      if (!im[0].includes("emoji") && !im[0].includes("user_photo")) {
-        lastImg = im[0];
-      }
-    }
+  for (const post of posts) {
+    if (post.text.length > 10) continue;
+    const validImages = post.imageUrls.filter((u) => !u.includes("user_photo"));
+    const lastImg = validImages[validImages.length - 1];
     if (!lastImg) continue;
-
-    chronological.push({ postId: postMatch[1], imageUrl: lastImg });
+    chronological.push({ postId: post.postId, imageUrl: lastImg });
   }
 
-  const newestFirst = chronological.slice().reverse();
+  const newestFirst = chronological.reverse();
   const seen = new Set<string>();
   const unique: LvivScheduleCandidate[] = [];
   for (const c of newestFirst) {
@@ -58,13 +41,15 @@ export function collectLvivScheduleCandidates(
   return unique;
 }
 
-/** Digest верхніх кандидатів для populate_meta (той самий список postId → без OCR). */
+/** Digest верхніх кандидатів для populate_meta (враховує підміну картинки при редагуванні). */
 export function lvivCandidatesFingerprint(
   html: string,
   maxPosts = LVIV_MAX_SCHEDULE_CANDIDATES,
 ): string | null {
   const candidates = collectLvivScheduleCandidates(html, maxPosts);
   if (candidates.length === 0) return null;
-  const ids = candidates.map((c) => c.postId).join("|");
-  return `${LVIV_CHANNEL}|${ids}`;
+  const parts = candidates.map(
+    (c) => `${c.postId}:${shortSha256(c.imageUrl, 8)}`,
+  );
+  return `${LVIV_CHANNEL}|${parts.join("|")}`;
 }
