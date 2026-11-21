@@ -18,6 +18,7 @@ import androidx.glance.currentState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import com.bowlof.lightchecker.R
 import com.bowlof.lightchecker.di.GlanceWidgetEntryPoint
+import com.bowlof.lightchecker.domain.time.KyivTime
 import com.bowlof.lightchecker.work.SyncScheduleWorker
 import dagger.hilt.android.EntryPointAccessors
 
@@ -47,8 +48,9 @@ class OutageGlanceAppWidget : GlanceAppWidget() {
             val showTomorrow = widgetPrefs[SHOW_TOMORROW_KEY] ?: false
             val boundRegion = widgetPrefs[WIDGET_REGION_KEY]
             val boundQueue = widgetPrefs[WIDGET_QUEUE_KEY]
+            val currentDay = KyivTime.todayYyyymmdd()
 
-            val dataFlow = remember(boundRegion, boundQueue, showTomorrow) {
+            val dataFlow = remember(boundRegion, boundQueue, showTomorrow, currentDay) {
                 loader.observe(
                     boundRegion = boundRegion,
                     boundQueue = boundQueue,

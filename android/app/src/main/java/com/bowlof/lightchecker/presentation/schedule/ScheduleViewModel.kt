@@ -10,6 +10,7 @@ import com.bowlof.lightchecker.domain.model.SavedPlace
 import com.bowlof.lightchecker.domain.model.SelectedScheduleDay
 import com.bowlof.lightchecker.domain.repository.LocationsRepository
 import com.bowlof.lightchecker.domain.repository.ScheduleRepository
+import com.bowlof.lightchecker.domain.time.KyivTime
 import com.bowlof.lightchecker.domain.usecase.GetDayScheduleForPlaceUseCase
 import com.bowlof.lightchecker.presentation.util.OutageIntervalFormatter
 import com.bowlof.lightchecker.presentation.util.toScheduleUserMessage
@@ -29,10 +30,10 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Clock
 import java.time.Instant
-import java.time.ZoneId
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 data class ScheduleUiState(
@@ -52,24 +53,21 @@ class ScheduleViewModel @Inject constructor(
     private val locationsRepository: LocationsRepository,
     private val scheduleRepository: ScheduleRepository,
     private val getDayScheduleForPlaceUseCase: GetDayScheduleForPlaceUseCase,
+    private val clock: Clock,
 ) : ViewModel() {
 
     private val _selectedTabIndex = MutableStateFlow(0)
     private val _selectedDay = MutableStateFlow(SelectedScheduleDay.Today)
     private val _isRefreshing = MutableStateFlow(false)
+    private val _currentKyivDate = MutableStateFlow(KyivTime.localDateNow(clock))
 
     private var pendingDeepLink: Pair<String, String>? = null
     private var initialSelectionApplied = false
+    private var lastAutoRefreshDate: LocalDate? = null
+    private var lastAutoRefreshMillis: Long = 0L
 
     init {
-        if (autoRefreshTriggered.compareAndSet(false, true)) {
-            viewModelScope.launch {
-                val places = locationsRepository.observeSavedPlaces().first()
-                runCatching {
-                    scheduleRepository.refreshSchedules(places.map { it.regionId to it.queueId })
-                }
-            }
-        }
+        refreshInBackgroundIfNeeded(force = true)
     }
 
     private val snackbarChannel = Channel<String>(Channel.BUFFERED)
@@ -102,10 +100,11 @@ class ScheduleViewModel @Inject constructor(
         _selectedTabIndex,
         _selectedDay,
         _isRefreshing,
-    ) { p: List<SavedPlace>, tab: Int, day: SelectedScheduleDay, refreshing: Boolean ->
-        ScheduleCombineInputs(p, tab, day, refreshing)
+        _currentKyivDate,
+    ) { p, tab, day, refreshing, kyivDate ->
+        ScheduleCombineInputs(p, tab, day, refreshing, kyivDate)
     }.flatMapLatest { inputs ->
-        val (p, tab, day, refreshing) = inputs
+        val (p, tab, day, refreshing, kyivDate) = inputs
         if (p.isEmpty()) {
             flowOf(
                 ScheduleUiState(
@@ -120,7 +119,7 @@ class ScheduleViewModel @Inject constructor(
         } else {
             val safeTab = tab.coerceIn(0, p.lastIndex)
             val place = p[safeTab]
-            getDayScheduleForPlaceUseCase.observe(place.regionId, place.queueId, day)
+            getDayScheduleForPlaceUseCase.observe(place.regionId, place.queueId, day, kyivDate)
                 .map { schedule ->
                     ScheduleUiState(
                         places = p,
@@ -143,14 +142,7 @@ class ScheduleViewModel @Inject constructor(
 
     private fun formatSyncTime(epochMillis: Long): String {
         val instant = Instant.ofEpochMilli(epochMillis)
-        return SYNC_TIME_FMT.format(instant.atZone(KYIV_ZONE))
-    }
-
-    companion object {
-        private val autoRefreshTriggered = AtomicBoolean(false)
-
-        private val KYIV_ZONE = ZoneId.of("Europe/Kyiv")
-        private val SYNC_TIME_FMT = DateTimeFormatter.ofPattern("HH:mm")
+        return SYNC_TIME_FMT.format(instant.atZone(KyivTime.zone))
     }
 
     private data class ScheduleCombineInputs(
@@ -158,7 +150,34 @@ class ScheduleViewModel @Inject constructor(
         val tab: Int,
         val day: SelectedScheduleDay,
         val refreshing: Boolean,
+        val kyivDate: LocalDate,
     )
+
+    fun onScreenResumed() {
+        val today = KyivTime.localDateNow(clock)
+        val dateChanged = _currentKyivDate.value != today
+        if (dateChanged) {
+            _currentKyivDate.value = today
+        }
+        refreshInBackgroundIfNeeded(force = dateChanged)
+    }
+
+    private fun refreshInBackgroundIfNeeded(force: Boolean) {
+        val today = KyivTime.localDateNow(clock)
+        val nowMillis = clock.millis()
+        val isFresh = lastAutoRefreshDate == today && (nowMillis - lastAutoRefreshMillis) < AUTO_REFRESH_STALE_MS
+        if (!force && isFresh) return
+
+        lastAutoRefreshDate = today
+        lastAutoRefreshMillis = nowMillis
+        viewModelScope.launch {
+            val places = locationsRepository.observeSavedPlaces().first()
+            if (places.isEmpty()) return@launch
+            runCatching {
+                scheduleRepository.refreshSchedules(places.map { it.regionId to it.queueId })
+            }
+        }
+    }
 
     fun selectTab(index: Int) {
         pendingDeepLink = null
@@ -196,10 +215,19 @@ class ScheduleViewModel @Inject constructor(
             val place = p[tab]
             _isRefreshing.value = true
             runCatching { scheduleRepository.refreshSchedule(place.regionId, place.queueId) }
+                .onSuccess {
+                    lastAutoRefreshDate = KyivTime.localDateNow(clock)
+                    lastAutoRefreshMillis = clock.millis()
+                }
                 .onFailure { e ->
                     snackbarChannel.trySend(e.toScheduleUserMessage(appContext))
                 }
             _isRefreshing.value = false
         }
+    }
+
+    companion object {
+        private const val AUTO_REFRESH_STALE_MS = 5 * 60 * 1000L
+        private val SYNC_TIME_FMT = DateTimeFormatter.ofPattern("HH:mm")
     }
 }

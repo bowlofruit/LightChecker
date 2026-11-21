@@ -31,13 +31,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bowlof.lightchecker.R
 import com.bowlof.lightchecker.domain.model.SelectedScheduleDay
 import com.bowlof.lightchecker.domain.time.KyivTime
 import kotlinx.coroutines.delay
-import java.time.ZonedDateTime
-import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,12 +52,23 @@ fun ScheduleRoute(
     }
 
     var tick by remember { mutableIntStateOf(0) }
-    val kyivNow = remember(tick) { ZonedDateTime.now(KyivTime.zone) }
+    val kyivNow = remember(tick) { KyivTime.zonedNow() }
+    val currentKyivDate = kyivNow.toLocalDate()
+
+    LifecycleResumeEffect(Unit) {
+        tick++
+        viewModel.onScreenResumed()
+        onPauseOrDispose { }
+    }
+
+    LaunchedEffect(currentKyivDate) {
+        viewModel.onScreenResumed()
+    }
 
     LaunchedEffect(tick) {
         val delayMs = ((60 - kyivNow.second) * 1000L - kyivNow.nano / 1_000_000L)
             .coerceAtLeast(1_000L)
-        delay(delayMs.milliseconds)
+        delay(delayMs)
         tick++
     }
     val nowMinute = kyivNow.hour * 60 + kyivNow.minute

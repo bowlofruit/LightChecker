@@ -7,6 +7,7 @@ import com.bowlof.lightchecker.domain.time.KyivTime
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.time.Clock
+import java.time.LocalDate
 import javax.inject.Inject
 
 class GetDayScheduleForPlaceUseCase @Inject constructor(
@@ -18,12 +19,16 @@ class GetDayScheduleForPlaceUseCase @Inject constructor(
         regionId: String,
         queueId: String,
         selectedDay: SelectedScheduleDay,
+        todayDate: LocalDate = KyivTime.localDateNow(clock),
     ): Flow<DaySchedule> {
-        val day = when (selectedDay) {
-            SelectedScheduleDay.Today -> KyivTime.todayYyyymmdd(clock)
-            SelectedScheduleDay.Tomorrow -> KyivTime.tomorrowYyyymmdd(clock)
+        val targetDate = when (selectedDay) {
+            SelectedScheduleDay.Today -> todayDate
+            SelectedScheduleDay.Tomorrow -> todayDate.plusDays(1)
         }
-        return scheduleRepository.observeDaySchedule(regionId, queueId, day)
-            .distinctUntilChanged()
+        return scheduleRepository.observeDaySchedule(
+            regionId,
+            queueId,
+            KyivTime.toYyyymmdd(targetDate),
+        ).distinctUntilChanged()
     }
 }

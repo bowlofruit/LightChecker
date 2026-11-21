@@ -14,6 +14,7 @@ import com.bowlof.lightchecker.domain.repository.ScheduleRepository
 import com.bowlof.lightchecker.domain.time.KyivTime
 import com.bowlof.lightchecker.domain.usecase.GetDayScheduleForPlaceUseCase
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -35,20 +36,26 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.IOException
 import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
 import java.time.ZonedDateTime
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ScheduleViewModelTest {
 
+    private class MutableClock(var currentInstant: Instant) : Clock() {
+        override fun getZone(): ZoneId = KyivTime.zone
+        override fun withZone(zone: ZoneId): Clock = this
+        override fun instant(): Instant = currentInstant
+    }
+
     private val mainDispatcher = StandardTestDispatcher()
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val scheduleRepo = mockk<ScheduleRepository>()
     private val locationsRepo = mockk<LocationsRepository>()
-    private val clock: Clock = Clock.fixed(
-        ZonedDateTime.of(2026, 6, 15, 12, 0, 0, 0, KyivTime.zone).toInstant(),
-        KyivTime.zone,
-    )
+    private val initialInstant = ZonedDateTime.of(2026, 6, 15, 23, 55, 0, 0, KyivTime.zone).toInstant()
+    private val clock = MutableClock(initialInstant)
     private val useCase = GetDayScheduleForPlaceUseCase(scheduleRepo, clock)
 
     private val place = SavedPlace(
@@ -101,7 +108,7 @@ class ScheduleViewModelTest {
 
     @Test
     fun `uiState exposes formatted intervals for today`() = runTest(mainDispatcher) {
-        val vm = ScheduleViewModel(context, locationsRepo, scheduleRepo, useCase)
+        val vm = ScheduleViewModel(context, locationsRepo, scheduleRepo, useCase, clock)
         backgroundScope.launch(mainDispatcher) { vm.uiState.collect { } }
         advanceUntilIdle()
         assertTrue(vm.uiState.value.intervalLines.isNotEmpty())
@@ -111,7 +118,7 @@ class ScheduleViewModelTest {
     fun `initial tab defaults to widget primary place`() = runTest(mainDispatcher) {
         val nonPrimaryFirst = place.copy(isWidgetPrimary = false)
         every { locationsRepo.observeSavedPlaces() } returns flowOf(listOf(nonPrimaryFirst, secondPlace))
-        val vm = ScheduleViewModel(context, locationsRepo, scheduleRepo, useCase)
+        val vm = ScheduleViewModel(context, locationsRepo, scheduleRepo, useCase, clock)
         backgroundScope.launch(mainDispatcher) { vm.uiState.collect { } }
         advanceUntilIdle()
         assertEquals(1, vm.uiState.value.selectedTabIndex)
@@ -121,7 +128,7 @@ class ScheduleViewModelTest {
     fun `selectPlaceByRegionQueue resolves pending deep link after places emit`() = runTest(mainDispatcher) {
         val placesFlow = MutableStateFlow<List<SavedPlace>>(emptyList())
         every { locationsRepo.observeSavedPlaces() } returns placesFlow
-        val vm = ScheduleViewModel(context, locationsRepo, scheduleRepo, useCase)
+        val vm = ScheduleViewModel(context, locationsRepo, scheduleRepo, useCase, clock)
         backgroundScope.launch(mainDispatcher) { vm.uiState.collect { } }
         advanceUntilIdle()
 
@@ -134,7 +141,7 @@ class ScheduleViewModelTest {
     @Test
     fun `refresh failure emits snackbar message`() = runTest(mainDispatcher) {
         coEvery { scheduleRepo.refreshSchedule(any(), any()) } throws IOException("net")
-        val vm = ScheduleViewModel(context, locationsRepo, scheduleRepo, useCase)
+        val vm = ScheduleViewModel(context, locationsRepo, scheduleRepo, useCase, clock)
         backgroundScope.launch(mainDispatcher) { vm.uiState.collect { } }
         advanceUntilIdle()
         vm.snackbarMessages.test {
@@ -142,5 +149,28 @@ class ScheduleViewModelTest {
             advanceUntilIdle()
             assertTrue(awaitItem().isNotBlank())
         }
+    }
+
+    @Test
+    fun `onScreenResumed after midnight switches observed day and refreshes`() = runTest(mainDispatcher) {
+        val vm = ScheduleViewModel(context, locationsRepo, scheduleRepo, useCase, clock)
+        backgroundScope.launch(mainDispatcher) { vm.uiState.collect { } }
+        advanceUntilIdle()
+
+        clock.currentInstant = ZonedDateTime.of(2026, 6, 16, 0, 1, 0, 0, KyivTime.zone).toInstant()
+        val nextDay = KyivTime.todayYyyymmdd(clock)
+        every { scheduleRepo.observeDaySchedule(any(), any(), nextDay) } returns flowOf(
+            DaySchedule(
+                effectiveDateYyyymmdd = nextDay,
+                cachedVersion = 2L,
+                intervals = listOf(OutageInterval(180, 300)),
+            ),
+        )
+
+        vm.onScreenResumed()
+        advanceUntilIdle()
+
+        assertEquals(listOf("03:00–05:00"), vm.uiState.value.intervalLines)
+        coVerify(exactly = 2) { scheduleRepo.refreshSchedules(any()) }
     }
 }

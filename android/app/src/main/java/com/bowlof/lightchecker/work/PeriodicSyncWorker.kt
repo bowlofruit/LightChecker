@@ -1,10 +1,6 @@
 package com.bowlof.lightchecker.work
 
 import android.content.Context
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.glance.appwidget.updateAll
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
@@ -12,11 +8,9 @@ import androidx.work.WorkerParameters
 import com.bowlof.lightchecker.data.local.db.LightCheckerDatabase
 import com.bowlof.lightchecker.data.messaging.FirebaseTopicManager
 import com.bowlof.lightchecker.domain.repository.ScheduleRepository
-import com.bowlof.lightchecker.domain.time.KyivTime
 import com.bowlof.lightchecker.widget.OutageGlanceAppWidget
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
-import kotlinx.coroutines.flow.first
 import timber.log.Timber
 
 @HiltWorker
@@ -26,7 +20,6 @@ class PeriodicSyncWorker @AssistedInject constructor(
     private val database: LightCheckerDatabase,
     private val scheduleRepository: ScheduleRepository,
     private val topicManager: FirebaseTopicManager,
-    private val preferences: DataStore<Preferences>,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
@@ -40,13 +33,8 @@ class PeriodicSyncWorker @AssistedInject constructor(
             database.syncHistoryDao().pruneOldEntries()
             database.syncEventDao().pruneOldEntries()
 
-            val today = KyivTime.todayYyyymmdd()
-            val lastWidgetDay = preferences.data.first()[LAST_WIDGET_DAY_KEY]
-            if (lastWidgetDay != today) {
-                preferences.edit { it[LAST_WIDGET_DAY_KEY] = today }
-                if (!changed) {
-                    runCatching { OutageGlanceAppWidget().updateAll(applicationContext) }
-                }
+            if (!changed) {
+                runCatching { OutageGlanceAppWidget().updateAll(applicationContext) }
             }
 
             Result.success()
@@ -58,6 +46,5 @@ class PeriodicSyncWorker @AssistedInject constructor(
 
     companion object {
         const val UNIQUE_WORK_NAME = "periodic_schedule_sync"
-        private val LAST_WIDGET_DAY_KEY = longPreferencesKey("last_widget_sync_day")
     }
 }

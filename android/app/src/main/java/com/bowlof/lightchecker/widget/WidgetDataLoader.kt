@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import java.time.ZonedDateTime
 import kotlin.time.Duration.Companion.milliseconds
 
 internal enum class SlotState {
@@ -59,7 +58,6 @@ internal class WidgetDataLoader(
         boundQueue: String?,
         showTomorrow: Boolean,
     ): Flow<WidgetData> {
-        val targetDay = if (showTomorrow) KyivTime.tomorrowYyyymmdd() else KyivTime.todayYyyymmdd()
         val dayLabelFull = context.getString(
             if (showTomorrow) R.string.schedule_tomorrow else R.string.schedule_today,
         )
@@ -70,10 +68,11 @@ internal class WidgetDataLoader(
             resolveTargetPlace(all, boundRegion, boundQueue)
         }
         val themeFlow = prefsDataStore.data.map { ThemePreferences.fromPreferences(it) }
+        val kyivDateFlow = KyivTime.observeLocalDate()
 
-        return combine(locationFlow, themeFlow) { place, theme ->
-            place to theme
-        }.flatMapLatest { (place, themeConfig) ->
+        return combine(locationFlow, themeFlow, kyivDateFlow) { place, theme, todayDate ->
+            Triple(place, theme, todayDate)
+        }.flatMapLatest { (place, themeConfig, todayDate) ->
             if (place == null) {
                 flowOf(
                     WidgetData(
@@ -87,6 +86,8 @@ internal class WidgetDataLoader(
                     ),
                 )
             } else {
+                val targetDate = if (showTomorrow) todayDate.plusDays(1) else todayDate
+                val targetDay = KyivTime.toYyyymmdd(targetDate)
                 db.outageSlotDao()
                     .observeSlots(place.regionId, place.queueId, targetDay)
                     .flatMapLatest { slots ->
@@ -111,26 +112,11 @@ internal class WidgetDataLoader(
     ): Flow<Unit> = flow {
         emit(Unit)
         if (showTomorrow) return@flow
+        val boundaries = slots.flatMap { listOf(it.startMinute, it.endMinute) }
         while (true) {
-            delay(millisUntilNextSlotBoundary(slots).milliseconds)
+            delay(KyivTime.millisUntilNextSlotBoundary(boundaries).milliseconds)
             emit(Unit)
         }
-    }
-
-    private fun millisUntilNextSlotBoundary(slots: List<OutageSlotEntity>): Long {
-        val now = ZonedDateTime.now(KyivTime.zone)
-        val nowMinute = now.hour * 60 + now.minute
-        val nextMinute = slots
-            .flatMap { listOf(it.startMinute, it.endMinute) }
-            .filter { it > nowMinute && it < MINUTES_PER_DAY }
-            .minOrNull()
-            ?: MINUTES_PER_DAY
-        val targetTime = now.toLocalDate()
-            .atStartOfDay(KyivTime.zone)
-            .plusMinutes(nextMinute.toLong())
-            .plusSeconds(1)
-        return (targetTime.toInstant().toEpochMilli() - now.toInstant().toEpochMilli())
-            .coerceAtLeast(1_000L)
     }
 
     private fun resolveTargetPlace(
@@ -153,8 +139,7 @@ internal class WidgetDataLoader(
         slots: List<OutageSlotEntity>,
         themeConfig: AppThemeConfig,
     ): WidgetData {
-        val now = ZonedDateTime.now(KyivTime.zone)
-        val nowMinute = now.hour * 60 + now.minute
+        val nowMinute = KyivTime.currentMinuteOfDay()
 
         val items = slots.map { slot ->
             val interval = OutageInterval(slot.startMinute, slot.endMinute)
@@ -195,9 +180,5 @@ internal class WidgetDataLoader(
             nowMinute >= endMinute -> SlotState.PAST
             else -> SlotState.UPCOMING
         }
-    }
-
-    private companion object {
-        const val MINUTES_PER_DAY = 24 * 60
     }
 }

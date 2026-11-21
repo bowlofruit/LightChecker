@@ -25,9 +25,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bowlof.lightchecker.R
 import com.bowlof.lightchecker.domain.model.SyncHistoryRecord
+import com.bowlof.lightchecker.domain.time.KyivTime
 import com.bowlof.lightchecker.presentation.util.EmptyStateBox
 import java.time.Instant
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,7 +80,7 @@ fun SyncHistoryRoute(
 private fun HistoryRow(entry: SyncHistoryRecord) {
     val timeText = remember(entry.syncedAtEpochMillis) {
         HISTORY_TIME_FMT.format(
-            Instant.ofEpochMilli(entry.syncedAtEpochMillis).atZone(KYIV_ZONE),
+            Instant.ofEpochMilli(entry.syncedAtEpochMillis).atZone(KyivTime.zone),
         )
     }
 
@@ -97,5 +97,4 @@ private fun HistoryRow(entry: SyncHistoryRecord) {
     )
 }
 
-private val KYIV_ZONE = ZoneId.of("Europe/Kyiv")
 private val HISTORY_TIME_FMT = DateTimeFormatter.ofPattern("dd.MM HH:mm")
