@@ -25,7 +25,6 @@
 
     <string name="settings_title">Налаштування</string>
     <string name="settings_places">Збережені місця</string>
-    <string name="settings_primary_widget">Віджет</string>
     <string name="settings_delete">Видалити</string>
     <string name="settings_notifications_on">Вимкнути сповіщення</string>
     <string name="settings_notifications_off">Увімкнути сповіщення</string>
@@ -72,7 +71,6 @@
     <string name="notification_schedule_updated">Розклад оновлено для %1$s</string>
 
     <string name="schedule_add_widget">Додати віджет</string>
-    <string name="schedule_set_widget">Відображати на віджеті</string>
 
     <string name="widget_no_place">Додайте місце в застосунку</string>
     <string name="widget_empty_day">@string/schedule_no_outages</string>
@@ -98,4 +96,6 @@
     <string name="update_check_failed">Не вдалося перевірити оновлення.</string>
     <string name="update_download_failed">Не вдалося завантажити оновлення.</string>
     <string name="update_verify_failed">Помилка перевірки контрольної суми файлу.</string>
+
+    <string name="schedule_update_available_banner">Оновити додаток до v%1$s</string>
 </resources>

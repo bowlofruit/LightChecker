@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -195,7 +194,6 @@ internal fun PlaceRow(
     isLast: Boolean,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
-    onPrimary: () -> Unit,
     onToggleNotifications: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -222,9 +220,6 @@ internal fun PlaceRow(
         },
         trailingContent = {
             Row {
-                IconButton(onClick = onPrimary, enabled = !place.isWidgetPrimary) {
-                    Icon(Icons.Default.Star, contentDescription = stringResource(R.string.settings_primary_widget))
-                }
                 IconButton(onClick = onToggleNotifications) {
                     val cd = if (place.notificationsEnabled) {
                         stringResource(R.string.settings_notifications_on)

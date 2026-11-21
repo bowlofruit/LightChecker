@@ -81,6 +81,8 @@ class MainActivity : ComponentActivity() {
                         onDeepLinkConsumed = { deepLink = null },
                         onCheckUpdates = appUpdateViewModel::checkNow,
                         isCheckingUpdates = updateUi.isChecking,
+                        availableUpdateVersion = updateUi.availableUpdate?.versionName,
+                        onOpenAvailableUpdate = appUpdateViewModel::showUpdateDialog,
                         updateMessages = appUpdateViewModel.snackbarMessages,
                     )
                 }

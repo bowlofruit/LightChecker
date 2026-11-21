@@ -39,6 +39,7 @@ fun AppUpdateDialog(
     onStartDownload: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    if (!uiState.isDialogVisible) return
     val info = uiState.availableUpdate ?: return
     val context = LocalContext.current
     var canInstall by remember {

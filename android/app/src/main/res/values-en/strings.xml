@@ -13,7 +13,6 @@
     <string name="schedule_all_done">No more outages</string>
     <string name="schedule_day_segment_cd">Schedule day: %1$s</string>
     <string name="schedule_add_widget">Add widget</string>
-    <string name="schedule_set_widget">Show on widget</string>
 
     <string name="onboarding_title">Add place</string>
     <string name="onboarding_subtitle">Select a city and outage schedule queue.</string>
@@ -27,7 +26,6 @@
 
     <string name="settings_title">Settings</string>
     <string name="settings_places">Saved places</string>
-    <string name="settings_primary_widget">Widget</string>
     <string name="settings_delete">Delete</string>
     <string name="settings_notifications_on">Disable notifications</string>
     <string name="settings_notifications_off">Enable notifications</string>
@@ -97,4 +95,6 @@
     <string name="update_check_failed">Failed to check for updates.</string>
     <string name="update_download_failed">Failed to download the update.</string>
     <string name="update_verify_failed">File checksum verification failed.</string>
+
+    <string name="schedule_update_available_banner">Update app to v%1$s</string>
 </resources>

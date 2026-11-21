@@ -29,6 +29,7 @@ import androidx.glance.layout.padding
 import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
+import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import com.bowlof.lightchecker.MainActivity
 
@@ -123,13 +124,14 @@ private fun WidgetHeader(
     spec: WidgetLayoutSpec,
     colors: WidgetThemeColors,
 ) {
+    val useBalancedSpacing = data.cityTitle.length <= 10
     Row(
         modifier = GlanceModifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = data.cityTitle,
-            modifier = GlanceModifier.defaultWeight(),
+            modifier = if (useBalancedSpacing) GlanceModifier else GlanceModifier.defaultWeight(),
             style = TextStyle(
                 color = colors.cityText,
                 fontSize = spec.headerSize,
@@ -139,12 +141,16 @@ private fun WidgetHeader(
         )
         val queueLabel = if (spec.useFullQueueLabel) data.queueFull else data.queueShort
         if (queueLabel != null) {
-            Spacer(modifier = GlanceModifier.width(5.dp))
+            if (useBalancedSpacing) {
+                Spacer(modifier = GlanceModifier.defaultWeight())
+            } else {
+                Spacer(modifier = GlanceModifier.width(spec.headerGap))
+            }
             Box(
                 modifier = GlanceModifier
                     .background(colors.badgeBackground)
                     .cornerRadius(6.dp)
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                    .padding(horizontal = spec.headerChipPaddingH + 1.dp, vertical = 2.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -154,16 +160,21 @@ private fun WidgetHeader(
                         color = colors.badgeText,
                         fontSize = spec.headerSize,
                         fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
                     ),
                 )
             }
         }
-        Spacer(modifier = GlanceModifier.width(5.dp))
+        if (useBalancedSpacing) {
+            Spacer(modifier = GlanceModifier.defaultWeight())
+        } else {
+            Spacer(modifier = GlanceModifier.width(spec.headerGap))
+        }
         Box(
             modifier = GlanceModifier
                 .background(colors.chipBackground)
                 .cornerRadius(8.dp)
-                .padding(horizontal = 6.dp, vertical = 2.dp)
+                .padding(horizontal = spec.headerChipPaddingH, vertical = 2.dp)
                 .clickable(
                     actionRunCallback<ToggleDayAction>(
                         actionParametersOf(OutageGlanceAppWidget.TOMORROW_PARAM to !showTomorrow),

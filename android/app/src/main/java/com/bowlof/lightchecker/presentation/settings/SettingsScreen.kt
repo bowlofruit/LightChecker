@@ -118,7 +118,6 @@ fun SettingsRoute(
                     onMoveDown = {
                         if (index < places.lastIndex) viewModel.swapOrder(place.id, places[index + 1].id)
                     },
-                    onPrimary = { viewModel.setWidgetPrimary(place.id) },
                     onToggleNotifications = { viewModel.toggleNotifications(place.id, !place.notificationsEnabled) },
                     onDelete = { placeToDelete = place },
                 )

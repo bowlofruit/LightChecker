@@ -31,6 +31,8 @@ fun LightCheckerNavHost(
     onDeepLinkConsumed: () -> Unit = {},
     onCheckUpdates: () -> Unit = {},
     isCheckingUpdates: Boolean = false,
+    availableUpdateVersion: String? = null,
+    onOpenAvailableUpdate: () -> Unit = {},
     updateMessages: Flow<String> = emptyFlow(),
 ) {
     LaunchedEffect(deepLinkRegionId, deepLinkQueueId) {
@@ -94,6 +96,8 @@ fun LightCheckerNavHost(
 
             ScheduleRoute(
                 onOpenSettings = { navController.navigate(NavRoutes.SETTINGS) },
+                availableUpdateVersion = availableUpdateVersion,
+                onOpenAvailableUpdate = onOpenAvailableUpdate,
                 viewModel = viewModel,
             )
         }

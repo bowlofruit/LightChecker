@@ -7,6 +7,7 @@ import com.bowlof.lightchecker.domain.location.DeviceLocationProvider
 import com.bowlof.lightchecker.domain.model.CatalogCity
 import com.bowlof.lightchecker.domain.model.LocationSource
 import com.bowlof.lightchecker.domain.repository.LocationsRepository
+import com.bowlof.lightchecker.domain.repository.ScheduleRepository
 import com.bowlof.lightchecker.domain.usecase.ResolveCityUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,7 +16,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.milliseconds
 
 data class OnboardingUiState(
     val catalog: List<CatalogCity> = emptyList(),
@@ -31,6 +34,7 @@ data class OnboardingUiState(
 class OnboardingViewModel @Inject constructor(
     private val catalogProvider: CityCatalogProvider,
     private val locationsRepository: LocationsRepository,
+    private val scheduleRepository: ScheduleRepository,
     private val deviceLocationProvider: DeviceLocationProvider,
     private val resolveCityUseCase: ResolveCityUseCase,
 ) : ViewModel() {
@@ -109,21 +113,33 @@ class OnboardingViewModel @Inject constructor(
                 return@launch
             }
 
-            runCatching {
+            val saved = runCatching {
                 locationsRepository.addPlace(
                     regionId = queue.regionId,
                     queueId = queue.queueId,
                     cityId = city.cityId,
                     cityDisplayName = city.displayName,
-                    queueDisplayName = queue.displayName,
+                    queueDisplayName = queue.queueNameOrDisplay(),
                     latitude = null,
                     longitude = null,
                     locationSource = LocationSource.USER_MANUAL,
-                    setAsWidgetPrimary = true,
+                    setAsWidgetPrimary = existing.isEmpty(),
                 )
+            }
+            if (saved.isSuccess) {
+                withTimeoutOrNull(INITIAL_SYNC_TIMEOUT_MS.milliseconds) {
+                    runCatching { scheduleRepository.refreshSchedule(queue.regionId, queue.queueId) }
+                }
             }
             _ui.update { it.copy(isSaving = false) }
             onDone()
         }
+    }
+
+    private fun com.bowlof.lightchecker.domain.model.CatalogQueue.queueNameOrDisplay(): String =
+        displayName
+
+    private companion object {
+        const val INITIAL_SYNC_TIMEOUT_MS = 4_000L
     }
 }

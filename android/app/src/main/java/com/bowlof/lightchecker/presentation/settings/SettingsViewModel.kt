@@ -33,10 +33,6 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { themePreferences.setThemePalette(palette) }
     }
 
-    fun setWidgetPrimary(id: Long) {
-        viewModelScope.launch { locationsRepository.setWidgetPrimary(id) }
-    }
-
     fun deletePlace(id: Long) {
         viewModelScope.launch { locationsRepository.deletePlace(id) }
     }

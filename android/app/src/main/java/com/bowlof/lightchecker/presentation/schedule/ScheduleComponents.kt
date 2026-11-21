@@ -6,7 +6,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,8 +18,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -33,10 +30,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.contentDescription
@@ -59,60 +54,40 @@ internal fun PlaceSelectorRow(
     places: List<SavedPlace>,
     selectedPlace: SavedPlace,
     onSelectTab: (Int) -> Unit,
-    onSetWidgetPrimary: (Long) -> Unit,
 ) {
     var placeDropdownExpanded by remember { mutableStateOf(false) }
 
-    Row(
+    ExposedDropdownMenuBox(
+        expanded = placeDropdownExpanded,
+        onExpandedChange = { placeDropdownExpanded = it },
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        ExposedDropdownMenuBox(
+        OutlinedTextField(
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+            readOnly = true,
+            value = "${selectedPlace.cityDisplayName} · ${selectedPlace.queueDisplayName}",
+            onValueChange = {},
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = placeDropdownExpanded) },
+            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+            singleLine = true,
+        )
+        ExposedDropdownMenu(
             expanded = placeDropdownExpanded,
-            onExpandedChange = { placeDropdownExpanded = it },
-            modifier = Modifier.weight(1f),
+            onDismissRequest = { placeDropdownExpanded = false },
         ) {
-            OutlinedTextField(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                readOnly = true,
-                value = "${selectedPlace.cityDisplayName} · ${selectedPlace.queueDisplayName}",
-                onValueChange = {},
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = placeDropdownExpanded) },
-                colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-                singleLine = true,
-            )
-            ExposedDropdownMenu(
-                expanded = placeDropdownExpanded,
-                onDismissRequest = { placeDropdownExpanded = false },
-            ) {
-                places.forEachIndexed { index, place ->
-                    DropdownMenuItem(
-                        text = { Text("${place.cityDisplayName} · ${place.queueDisplayName}") },
-                        onClick = {
-                            onSelectTab(index)
-                            placeDropdownExpanded = false
-                        },
-                    )
-                }
+            places.forEachIndexed { index, place ->
+                DropdownMenuItem(
+                    text = { Text("${place.cityDisplayName} · ${place.queueDisplayName}") },
+                    onClick = {
+                        onSelectTab(index)
+                        placeDropdownExpanded = false
+                    },
+                )
             }
-        }
-        IconButton(
-            onClick = { onSetWidgetPrimary(selectedPlace.id) },
-            enabled = !selectedPlace.isWidgetPrimary,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_widgets),
-                contentDescription = stringResource(R.string.schedule_set_widget),
-                tint = if (selectedPlace.isWidgetPrimary) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
         }
     }
 }

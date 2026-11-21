@@ -12,6 +12,8 @@ internal data class WidgetLayoutSpec(
     val useFullDayLabel: Boolean,
     val canFillVertically: Boolean,
     val containerPadding: Dp,
+    val headerGap: Dp,
+    val headerChipPaddingH: Dp,
     val columnGap: Dp,
     val rowGap: Dp,
     val cellPaddingV: Dp,
@@ -35,18 +37,24 @@ internal fun computeWidgetLayoutSpec(
     fontScale: Float,
 ): WidgetLayoutSpec {
     val safeFontScale = fontScale.coerceAtLeast(1f)
+    val isCompactWidth = size.width < 190.dp
     val containerPadding = if (size.width >= 260.dp && size.height >= 130.dp) 8.dp else 6.dp
+    val headerGap = if (isCompactWidth) 3.dp else 5.dp
+    val headerChipPaddingH = if (isCompactWidth) 4.dp else 6.dp
     val rowGap = if (size.height >= 140.dp) 5.dp else 3.dp
     val cellPaddingH = 3.dp
     val cellPaddingV = 3.dp
 
-    val headerSp = (size.width.value / (13.5f * safeFontScale)).coerceIn(13.5f, 22f)
-    val dayToggleSp = (headerSp - 1f).coerceIn(12f, 18f)
+    val minHeaderSp = if (isCompactWidth) 11.5f else 13.5f
+    val minToggleSp = if (isCompactWidth) 10.5f else 12f
+    val headerSp = (size.width.value / (13.5f * safeFontScale)).coerceIn(minHeaderSp, 22f)
+    val dayToggleSp = (headerSp - 1f).coerceIn(minToggleSp, 18f)
     val headerEstimatedHeight = headerSp * safeFontScale * 1.45f + 8f
 
     val availableWidth = (size.width.value - containerPadding.value * 2).coerceAtLeast(90f)
     val rawBodyHeight = size.height.value - containerPadding.value * 2 - headerEstimatedHeight - 6f
     val availableBodyHeight = rawBodyHeight.coerceAtLeast(36f)
+    val minReadableSp = if (size.height < 150.dp) 12f else 13f
 
     val best = selectBestGrid(
         maxWidth = size.width,
@@ -54,13 +62,14 @@ internal fun computeWidgetLayoutSpec(
         availableBodyHeight = availableBodyHeight,
         itemCount = itemCount,
         safeFontScale = safeFontScale,
+        minReadableSp = minReadableSp,
         rowGapValue = rowGap.value,
         cellPaddingV = cellPaddingV.value,
         cellPaddingH = cellPaddingH.value,
     )
 
     val columnGap = if (best.cols > 1) 5.dp else 0.dp
-    val emptySp = (best.intervalSp * 0.85f).coerceIn(14f, 22f)
+    val emptySp = (best.intervalSp * 0.85f).coerceIn(13f, 22f)
 
     return WidgetLayoutSpec(
         columns = best.cols,
@@ -68,6 +77,8 @@ internal fun computeWidgetLayoutSpec(
         useFullDayLabel = size.width >= 245.dp,
         canFillVertically = best.canFill,
         containerPadding = containerPadding,
+        headerGap = headerGap,
+        headerChipPaddingH = headerChipPaddingH,
         columnGap = columnGap,
         rowGap = rowGap,
         cellPaddingV = cellPaddingV,
@@ -86,6 +97,7 @@ private fun selectBestGrid(
     availableBodyHeight: Float,
     itemCount: Int,
     safeFontScale: Float,
+    minReadableSp: Float,
     rowGapValue: Float,
     cellPaddingV: Float,
     cellPaddingH: Float,
@@ -97,7 +109,7 @@ private fun selectBestGrid(
     }
     val maxColsAllowed = if (itemCount > 0) minOf(maxColsForWidth, itemCount) else 1
 
-    var best = GridCandidate(cols = 1, intervalSp = 13f, canFill = true, score = -1_000f)
+    var best = GridCandidate(cols = 1, intervalSp = minReadableSp, canFill = true, score = -1_000f)
     for (cols in 1..maxColsAllowed) {
         val candidate = evaluateColumnCandidate(
             cols = cols,
@@ -105,6 +117,7 @@ private fun selectBestGrid(
             availableBodyHeight = availableBodyHeight,
             itemCount = itemCount,
             safeFontScale = safeFontScale,
+            minReadableSp = minReadableSp,
             rowGapValue = rowGapValue,
             cellPaddingV = cellPaddingV,
             cellPaddingH = cellPaddingH,
@@ -123,6 +136,7 @@ private fun evaluateColumnCandidate(
     availableBodyHeight: Float,
     itemCount: Int,
     safeFontScale: Float,
+    minReadableSp: Float,
     rowGapValue: Float,
     cellPaddingV: Float,
     cellPaddingH: Float,
@@ -137,7 +151,6 @@ private fun evaluateColumnCandidate(
     val rowTotalH = (availableBodyHeight - totalRowGaps) / rows
     val cellInnerH = (rowTotalH - cellPaddingV * 2).coerceAtLeast(14f)
 
-    val minReadableSp = 13f
     val minScrollRowH = minReadableSp * safeFontScale * 1.35f + cellPaddingV * 2
     val canFill = rows <= 6 && rowTotalH >= minScrollRowH
 

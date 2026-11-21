@@ -18,7 +18,7 @@ val appVersionName = (project.findProperty("LIGHTCHECKER_VERSION_NAME") as Strin
     ?.trim()?.takeIf { it.isNotEmpty() } ?: "1.0"
 val updateManifestUrl = (project.findProperty("LIGHTCHECKER_UPDATE_MANIFEST_URL") as String?)
     ?.trim()?.takeIf { it.isNotEmpty() }
-    ?: "https://github.com/OWNER/LightChecker-releases/releases/latest/download/version.json"
+    ?: "https://github.com/bowlofruit/LightChecker-releases/releases/latest/download/version.json"
 
 android {
     namespace = "com.bowlof.lightchecker"

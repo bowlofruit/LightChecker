@@ -1,6 +1,8 @@
 package com.bowlof.lightchecker.presentation.update
 
 import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.bowlof.lightchecker.R
 import com.bowlof.lightchecker.domain.model.AppUpdateInfo
 import com.bowlof.lightchecker.domain.repository.AppUpdateRepository
@@ -16,8 +18,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import timber.log.Timber
 import java.io.File
 import javax.inject.Inject
@@ -32,6 +32,7 @@ sealed interface UpdateDownloadState {
 data class AppUpdateUiState(
     val isChecking: Boolean = false,
     val availableUpdate: AppUpdateInfo? = null,
+    val isDialogVisible: Boolean = false,
     val downloadState: UpdateDownloadState = UpdateDownloadState.Idle,
 )
 
@@ -60,6 +61,7 @@ class AppUpdateViewModel @Inject constructor(
                         _uiState.update {
                             it.copy(
                                 availableUpdate = result.info,
+                                isDialogVisible = true,
                                 downloadState = UpdateDownloadState.Idle,
                             )
                         }
@@ -83,6 +85,7 @@ class AppUpdateViewModel @Inject constructor(
                                 it.copy(
                                     isChecking = false,
                                     availableUpdate = result.info,
+                                    isDialogVisible = true,
                                     downloadState = UpdateDownloadState.Idle,
                                 )
                             }
@@ -99,6 +102,11 @@ class AppUpdateViewModel @Inject constructor(
                     snackbarChannel.trySend(appContext.getString(R.string.update_check_failed))
                 }
         }
+    }
+
+    fun showUpdateDialog() {
+        if (_uiState.value.availableUpdate == null) return
+        _uiState.update { it.copy(isDialogVisible = true) }
     }
 
     fun startDownload() {
@@ -130,7 +138,7 @@ class AppUpdateViewModel @Inject constructor(
         downloadJob = null
         _uiState.update {
             it.copy(
-                availableUpdate = null,
+                isDialogVisible = false,
                 downloadState = UpdateDownloadState.Idle,
             )
         }

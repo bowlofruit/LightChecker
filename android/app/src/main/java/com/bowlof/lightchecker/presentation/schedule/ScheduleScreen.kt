@@ -1,12 +1,16 @@
 package com.bowlof.lightchecker.presentation.schedule
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,12 +46,14 @@ import kotlinx.coroutines.delay
 @Composable
 fun ScheduleRoute(
     onOpenSettings: () -> Unit,
+    availableUpdateVersion: String? = null,
+    onOpenAvailableUpdate: () -> Unit = {},
     viewModel: ScheduleViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(viewModel) {
         viewModel.snackbarMessages.collect { snackbarHostState.showSnackbar(it) }
     }
 
@@ -123,7 +129,6 @@ fun ScheduleRoute(
                         places = ui.places,
                         selectedPlace = selectedPlace,
                         onSelectTab = viewModel::selectTab,
-                        onSetWidgetPrimary = viewModel::setWidgetPrimary,
                     )
                 }
 
@@ -131,6 +136,28 @@ fun ScheduleRoute(
                     selectedDay = ui.selectedDay,
                     onSelectDay = viewModel::selectDay,
                 )
+
+                if (availableUpdateVersion != null) {
+                    FilledTonalButton(
+                        onClick = onOpenAvailableUpdate,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_system_update),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            stringResource(
+                                R.string.schedule_update_available_banner,
+                                availableUpdateVersion,
+                            ),
+                        )
+                    }
+                }
 
                 ui.lastSyncFormatted?.let { syncTime ->
                     Text(

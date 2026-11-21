@@ -65,13 +65,6 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `setWidgetPrimary calls repository setWidgetPrimary`() = runTest(testDispatcher) {
-        viewModel.setWidgetPrimary(1L)
-        advanceUntilIdle()
-        coVerify { repo.setWidgetPrimary(1L) }
-    }
-
-    @Test
     fun `toggleNotifications calls repository setNotificationsEnabled`() = runTest(testDispatcher) {
         viewModel.toggleNotifications(1L, false)
         advanceUntilIdle()

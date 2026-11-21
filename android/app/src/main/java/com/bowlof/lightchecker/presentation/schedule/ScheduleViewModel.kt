@@ -63,6 +63,8 @@ class ScheduleViewModel @Inject constructor(
 
     private var pendingDeepLink: Pair<String, String>? = null
     private var initialSelectionApplied = false
+    private var knownPlacesInitialized = false
+    private var knownPlaceKeys: Set<Pair<String, String>> = emptySet()
     private var lastAutoRefreshDate: LocalDate? = null
     private var lastAutoRefreshMillis: Long = 0L
 
@@ -74,26 +76,49 @@ class ScheduleViewModel @Inject constructor(
     val snackbarMessages = snackbarChannel.receiveAsFlow()
 
     private val placesFlow = locationsRepository.observeSavedPlaces()
-        .onEach { places ->
-            if (places.isEmpty()) return@onEach
-            val pending = pendingDeepLink
-            if (pending != null) {
-                val idx = places.indexOfFirst {
-                    it.regionId == pending.first && it.queueId == pending.second
+        .onEach(::handlePlacesUpdated)
+
+    private fun handlePlacesUpdated(places: List<SavedPlace>) {
+        if (places.isEmpty()) {
+            knownPlaceKeys = emptySet()
+            return
+        }
+        val currentKeys = places.map { it.regionId to it.queueId }.toSet()
+        if (!knownPlacesInitialized) {
+            knownPlaceKeys = currentKeys
+            knownPlacesInitialized = true
+        } else {
+            val newlyAdded = places.firstOrNull { (it.regionId to it.queueId) !in knownPlaceKeys }
+            knownPlaceKeys = currentKeys
+            if (newlyAdded != null) {
+                val newIdx = places.indexOfFirst { it.id == newlyAdded.id }
+                if (newIdx >= 0) _selectedTabIndex.value = newIdx
+                viewModelScope.launch {
+                    runCatching {
+                        scheduleRepository.refreshSchedule(newlyAdded.regionId, newlyAdded.queueId)
+                    }
                 }
-                if (idx >= 0) {
-                    _selectedTabIndex.value = idx
-                    initialSelectionApplied = true
-                    pendingDeepLink = null
-                }
-            } else if (!initialSelectionApplied) {
-                val primaryIdx = places.indexOfFirst { it.isWidgetPrimary }
-                if (primaryIdx >= 0) {
-                    _selectedTabIndex.value = primaryIdx
-                }
-                initialSelectionApplied = true
             }
         }
+
+        val pending = pendingDeepLink
+        if (pending != null) {
+            val idx = places.indexOfFirst {
+                it.regionId == pending.first && it.queueId == pending.second
+            }
+            if (idx >= 0) {
+                _selectedTabIndex.value = idx
+                initialSelectionApplied = true
+                pendingDeepLink = null
+            }
+        } else if (!initialSelectionApplied) {
+            val primaryIdx = places.indexOfFirst { it.isWidgetPrimary }
+            if (primaryIdx >= 0) {
+                _selectedTabIndex.value = primaryIdx
+            }
+            initialSelectionApplied = true
+        }
+    }
 
     val uiState = combine(
         placesFlow,
@@ -194,12 +219,6 @@ class ScheduleViewModel @Inject constructor(
             initialSelectionApplied = true
             pendingDeepLink = null
             _selectedTabIndex.update { index }
-        }
-    }
-
-    fun setWidgetPrimary(id: Long) {
-        viewModelScope.launch {
-            locationsRepository.setWidgetPrimary(id)
         }
     }
 
