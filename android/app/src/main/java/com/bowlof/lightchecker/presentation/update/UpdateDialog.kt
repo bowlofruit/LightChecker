@@ -32,6 +32,7 @@ import androidx.core.content.FileProvider
 import com.bowlof.lightchecker.R
 import java.io.File
 import kotlin.math.roundToInt
+import androidx.core.net.toUri
 
 @Composable
 fun AppUpdateDialog(
@@ -87,7 +88,7 @@ fun AppUpdateDialog(
                     } else {
                         val settingsIntent = Intent(
                             Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                            Uri.parse("package:${context.packageName}"),
+                            "package:${context.packageName}".toUri(),
                         )
                         unknownSourcesLauncher.launch(settingsIntent)
                     }
