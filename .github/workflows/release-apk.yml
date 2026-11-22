@@ -49,6 +49,9 @@ jobs:
       - name: Determine release version & changelog
         id: meta
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          RELEASES_REPO: ${{ vars.RELEASES_REPO }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             VERSION_NAME="${{ github.event.inputs.version_name }}"
@@ -66,11 +69,40 @@ jobs:
             VERSION_CODE="$((COMMIT_COUNT + GITHUB_RUN_NUMBER))"
           fi
 
-          PREV_TAG="$(git describe --tags --abbrev=0 --match 'v*' "${TAG_NAME}^" 2>/dev/null || true)"
-          if [ -n "$PREV_TAG" ]; then
-            CHANGELOG="$(git log "${PREV_TAG}..HEAD" --pretty=format:'• %s' --no-merges)"
+          PREV_TAG=""
+          PREV_CREATED_AT=""
+          PREV_COMMIT=""
+          RELEASES_JSON="$(gh release list --repo "$RELEASES_REPO" --limit 5 --json tagName,createdAt 2>/dev/null || echo '[]')"
+          read -r PREV_TAG PREV_CREATED_AT < <(node -e '
+            const list = JSON.parse(process.argv[1] || "[]");
+            const prev = list.find((r) => r.tagName !== process.argv[2]);
+            if (prev) console.log(prev.tagName + " " + prev.createdAt);
+          ' "$RELEASES_JSON" "$TAG_NAME") || true
+
+          if [ -n "${PREV_TAG:-}" ]; then
+            rm -rf /tmp/prev-meta
+            if gh release download "$PREV_TAG" --repo "$RELEASES_REPO" --pattern "version.json" --dir /tmp/prev-meta 2>/dev/null; then
+              PREV_COMMIT="$(node -e '
+                const fs = require("node:fs");
+                try {
+                  const data = JSON.parse(fs.readFileSync("/tmp/prev-meta/version.json", "utf8"));
+                  if (data.commit) process.stdout.write(String(data.commit));
+                } catch {}
+              ')"
+            fi
+            rm -rf /tmp/prev-meta
+          fi
+
+          if [ -n "$PREV_COMMIT" ] && git cat-file -e "${PREV_COMMIT}^{commit}" 2>/dev/null; then
+            CHANGELOG="$(git log "${PREV_COMMIT}..HEAD" --pretty=format:'• %s' --no-merges)"
+          elif [ -n "${PREV_CREATED_AT:-}" ]; then
+            CHANGELOG="$(git log --after="$PREV_CREATED_AT" --pretty=format:'• %s' --no-merges)"
           else
             CHANGELOG="$(git log -n 10 --pretty=format:'• %s' --no-merges)"
+          fi
+
+          if [ -z "$CHANGELOG" ]; then
+            CHANGELOG="• Технічне оновлення та покращення стабільності"
           fi
 
           {
@@ -137,6 +169,7 @@ jobs:
               versionName: process.env.VERSION_NAME,
               apkUrl: process.env.APK_URL,
               sha256: process.env.SHA256,
+              commit: process.env.GITHUB_SHA,
               changelog: process.env.CHANGELOG || ""
             };
             if (!payload.apkUrl || !payload.sha256) {
