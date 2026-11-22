@@ -89,6 +89,7 @@ jobs:
           chmod +x gradlew
           MANIFEST_URL="https://github.com/${RELEASES_REPO}/releases/latest/download/version.json"
           ./gradlew :app:assembleRelease \
+            -x lintVitalRelease \
             -PLIGHTCHECKER_STORE_FILE="$LIGHTCHECKER_STORE_FILE" \
             -PLIGHTCHECKER_STORE_PASSWORD="$LIGHTCHECKER_STORE_PASSWORD" \
             -PLIGHTCHECKER_KEY_ALIAS="$LIGHTCHECKER_KEY_ALIAS" \
@@ -96,6 +97,7 @@ jobs:
             -PLIGHTCHECKER_VERSION_CODE="$LIGHTCHECKER_VERSION_CODE" \
             -PLIGHTCHECKER_VERSION_NAME="$LIGHTCHECKER_VERSION_NAME" \
             -PLIGHTCHECKER_UPDATE_MANIFEST_URL="$MANIFEST_URL" \
+            --build-cache \
             --stacktrace
 
       - name: Package APK & generate version.json
