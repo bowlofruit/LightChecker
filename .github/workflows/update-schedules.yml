@@ -1,9 +1,6 @@
 name: Update Schedules
 
 on:
-  schedule:
-    # Backup runs twice a day (UTC): ~00:15 and ~07:15 Kyiv time
-    - cron: '15 22,5 * * *'
   workflow_dispatch:
     inputs:
       force_api_export:
