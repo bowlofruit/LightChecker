@@ -41,13 +41,13 @@ internal fun DocumentSnapshot.toFirestoreScheduleDtosOrEmpty(): List<FirestoreSc
     return if (single != null) listOf(single) else emptyList()
 }
 
-private fun dayMapEntryToDto(days: Map<String, Any>, key: String): FirestoreScheduleDto? {
+internal fun dayMapEntryToDto(days: Map<String, Any>, key: String): FirestoreScheduleDto? {
     val raw = days[key] as? Map<*, *> ?: return null
     val v = (raw["v"] as? Number)?.toLong() ?: return null
 
     @Suppress("UNCHECKED_CAST")
     val sList = raw["s"] as? List<*>
-    val s = sList?.mapNotNull { (it as? Number)?.toInt() } ?: return null
+    val s = sList?.mapNotNull { (it as? Number)?.toInt() } ?: emptyList()
     val d = key.toLongOrNull() ?: return null
     val g = (raw["g"] as? Number)?.toLong()
     return FirestoreScheduleDto(1, v, d, s, g)

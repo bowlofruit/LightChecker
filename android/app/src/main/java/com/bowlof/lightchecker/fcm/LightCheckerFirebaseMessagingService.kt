@@ -43,10 +43,10 @@ class LightCheckerFirebaseMessagingService : FirebaseMessagingService() {
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30_000L, TimeUnit.MILLISECONDS)
             .build()
 
-        val name = "${SyncScheduleWorker.UNIQUE_NAME_PREFIX}${r}_$q"
+        val name = "${SyncScheduleWorker.UNIQUE_NAME_PREFIX}${r}_${q}_${d ?: "all"}"
         WorkManager.getInstance(applicationContext).enqueueUniqueWork(
             name,
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             work,
         )
     }

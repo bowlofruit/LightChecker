@@ -9,6 +9,7 @@ import com.bowlof.lightchecker.domain.model.DaySchedule
 import com.bowlof.lightchecker.domain.model.LocationSource
 import com.bowlof.lightchecker.domain.model.OutageInterval
 import com.bowlof.lightchecker.domain.model.SavedPlace
+import com.bowlof.lightchecker.domain.model.SelectedScheduleDay
 import com.bowlof.lightchecker.domain.repository.LocationsRepository
 import com.bowlof.lightchecker.domain.repository.ScheduleRepository
 import com.bowlof.lightchecker.domain.time.KyivTime
@@ -171,6 +172,44 @@ class ScheduleViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf("03:00–05:00"), vm.uiState.value.intervalLines)
+        coVerify(exactly = 2) { scheduleRepo.refreshSchedules(any()) }
+    }
+
+    @Test
+    fun `hasDataForSelectedDay is true when cachedVersion exists with zero intervals`() = runTest(mainDispatcher) {
+        val today = KyivTime.todayYyyymmdd(clock)
+        every { scheduleRepo.observeDaySchedule(any(), any(), today) } returns flowOf(
+            DaySchedule(
+                effectiveDateYyyymmdd = today,
+                cachedVersion = 1L,
+                intervals = emptyList(),
+            ),
+        )
+        val vm = ScheduleViewModel(context, locationsRepo, scheduleRepo, useCase, clock)
+        backgroundScope.launch(mainDispatcher) { vm.uiState.collect { } }
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.hasDataForSelectedDay)
+        assertTrue(vm.uiState.value.intervalLines.isEmpty())
+    }
+
+    @Test
+    fun `selectDay Tomorrow triggers refresh when auto refresh is stale`() = runTest(mainDispatcher) {
+        val tomorrow = KyivTime.tomorrowYyyymmdd(clock)
+        every { scheduleRepo.observeDaySchedule(any(), any(), tomorrow) } returns flowOf(
+            DaySchedule(
+                effectiveDateYyyymmdd = tomorrow,
+                cachedVersion = 1L,
+                intervals = emptyList(),
+            ),
+        )
+        val vm = ScheduleViewModel(context, locationsRepo, scheduleRepo, useCase, clock)
+        backgroundScope.launch(mainDispatcher) { vm.uiState.collect { } }
+        advanceUntilIdle()
+
+        clock.currentInstant = clock.currentInstant.plusSeconds(6 * 60L)
+        vm.selectDay(SelectedScheduleDay.Tomorrow)
+        advanceUntilIdle()
+
         coVerify(exactly = 2) { scheduleRepo.refreshSchedules(any()) }
     }
 }

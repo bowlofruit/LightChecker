@@ -123,25 +123,22 @@ class ScheduleRepositoryImpl @Inject constructor(
         val dtos = fetchAndValidateSchedules(regionId, queueId)
         if (dtos.isEmpty()) return false
 
-        val syncedDays = dtos.map { it.d }.toSet()
-        val oldMetas = dtos.associate { dto -> dto.d to syncDao.get(regionId, queueId, dto.d) }
-        val oldSlotsByDay = dtos.associate { dto -> dto.d to outageDao.getSlots(regionId, queueId, dto.d) }
-
         var anyContentChanged = false
         val changedDtos = mutableListOf<FirestoreScheduleDto>()
+        val oldMetas = mutableMapOf<Long, SyncMetaEntity?>()
 
         database.withTransaction {
-            if (clearStaleWindowDays(regionId, queueId, syncedDays)) {
-                anyContentChanged = true
-            }
             val nowMillis = System.currentTimeMillis()
             for (dto in dtos) {
+                val oldMeta = syncDao.get(regionId, queueId, dto.d)
+                val oldSlots = outageDao.getSlots(regionId, queueId, dto.d)
+                oldMetas[dto.d] = oldMeta
                 val changed = upsertDaySchedule(
                     regionId = regionId,
                     queueId = queueId,
                     dto = dto,
-                    oldMeta = oldMetas[dto.d],
-                    oldSlots = oldSlotsByDay[dto.d].orEmpty(),
+                    oldMeta = oldMeta,
+                    oldSlots = oldSlots,
                     nowMillis = nowMillis,
                 )
                 if (changed) {
@@ -183,26 +180,6 @@ class ScheduleRepositoryImpl @Inject constructor(
         return dtos
     }
 
-    private suspend fun clearStaleWindowDays(
-        regionId: String,
-        queueId: String,
-        syncedDays: Set<Long>,
-    ): Boolean {
-        val window = setOf(KyivTime.todayYyyymmdd(), KyivTime.tomorrowYyyymmdd())
-        var clearedAny = false
-        for (d in window) {
-            if (d in syncedDays) continue
-            val hadMeta = syncDao.get(regionId, queueId, d) != null
-            val hadSlots = outageDao.getSlots(regionId, queueId, d).isNotEmpty()
-            if (hadMeta || hadSlots) {
-                clearedAny = true
-            }
-            outageDao.deleteForDay(regionId, queueId, d)
-            syncDao.deleteForDay(regionId, queueId, d)
-        }
-        return clearedAny
-    }
-
     private suspend fun upsertDaySchedule(
         regionId: String,
         queueId: String,
@@ -211,6 +188,9 @@ class ScheduleRepositoryImpl @Inject constructor(
         oldSlots: List<OutageSlotEntity>,
         nowMillis: Long,
     ): Boolean {
+        if (oldMeta != null && dto.v < oldMeta.cachedVersion) {
+            return false
+        }
         val newSlots = slotsFromDto(regionId, queueId, dto)
         val versionChanged = oldMeta == null || oldMeta.cachedVersion != dto.v
         val slotsChanged = oldSlots != newSlots

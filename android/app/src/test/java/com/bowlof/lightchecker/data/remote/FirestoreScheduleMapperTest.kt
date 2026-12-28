@@ -48,4 +48,18 @@ class FirestoreScheduleMapperTest {
         requireNotNull(dto)
         assertEquals(listOf(1, 2, 3), dto.s)
     }
+
+    @Test
+    fun `dayMapEntryToDto defaults missing s to empty list`() {
+        val days = mapOf<String, Any>(
+            "20260323" to mapOf("v" to 3L, "g" to 250L),
+        )
+        val dto = dayMapEntryToDto(days, "20260323")
+        requireNotNull(dto)
+        assertEquals(1, dto.f)
+        assertEquals(3L, dto.v)
+        assertEquals(20260323L, dto.d)
+        assertEquals(emptyList<Int>(), dto.s)
+        assertEquals(250L, dto.g)
+    }
 }

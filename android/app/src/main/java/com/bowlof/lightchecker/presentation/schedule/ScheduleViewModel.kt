@@ -152,7 +152,7 @@ class ScheduleViewModel @Inject constructor(
                         selectedDay = day,
                         intervalLines = schedule.intervals.map { OutageIntervalFormatter.format(it) },
                         isRefreshing = refreshing,
-                        hasDataForSelectedDay = schedule.intervals.isNotEmpty(),
+                        hasDataForSelectedDay = schedule.cachedVersion != null || schedule.intervals.isNotEmpty(),
                         lastSyncFormatted = schedule.lastSyncAtEpochMillis?.let { formatSyncTime(it) },
                         intervals = schedule.intervals,
                     )
@@ -224,6 +224,9 @@ class ScheduleViewModel @Inject constructor(
 
     fun selectDay(day: SelectedScheduleDay) {
         _selectedDay.value = day
+        if (day == SelectedScheduleDay.Tomorrow) {
+            refreshInBackgroundIfNeeded(force = false)
+        }
     }
 
     fun refresh() {
