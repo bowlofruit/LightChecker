@@ -1,8 +1,8 @@
 const GITHUB_DISPATCH_URL =
   "https://api.github.com/repos/bowlofruit/LightChecker/actions/workflows/update-schedules.yml/dispatches";
 
-const COOLDOWN_MS = 25 * 60 * 1000;
-const MAX_DAILY_TRIGGERS = 24;
+const COOLDOWN_MS = 5 * 60 * 1000;
+const MAX_DAILY_TRIGGERS = 48;
 
 export default {
   async fetch(request, env) {
