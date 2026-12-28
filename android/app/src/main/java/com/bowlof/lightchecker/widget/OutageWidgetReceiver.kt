@@ -1,13 +1,16 @@
 package com.bowlof.lightchecker.widget
 
+import android.app.AlarmManager
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.state.updateAppWidgetState
-import androidx.glance.appwidget.updateAll
+import com.bowlof.lightchecker.di.GlanceWidgetEntryPoint
+import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,21 +21,31 @@ class OutageWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = OutageGlanceAppWidget()
 
     override fun onReceive(context: Context, intent: Intent) {
-        when (intent.action) {
-            ACTION_WIDGET_PINNED -> {
+        val action = intent.action
+        when {
+            action == ACTION_WIDGET_PINNED -> {
                 handlePinnedWidget(context, intent)
                 return
             }
 
-            WidgetSlotAlarmScheduler.ACTION_WIDGET_SLOT_TICK,
-            Intent.ACTION_TIME_CHANGED,
-            Intent.ACTION_TIMEZONE_CHANGED,
-            Intent.ACTION_DATE_CHANGED -> {
+            isRefreshAction(action) -> {
                 refreshAllWidgets(context)
                 return
             }
         }
         super.onReceive(context, intent)
+    }
+
+    private fun isRefreshAction(action: String?): Boolean {
+        val isExactAlarmPermChanged = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
+        return action == WidgetSlotAlarmScheduler.ACTION_WIDGET_SLOT_TICK ||
+            action == Intent.ACTION_TIME_CHANGED ||
+            action == Intent.ACTION_TIMEZONE_CHANGED ||
+            action == Intent.ACTION_DATE_CHANGED ||
+            action == Intent.ACTION_BOOT_COMPLETED ||
+            action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            isExactAlarmPermChanged
     }
 
     override fun onDisabled(context: Context) {
@@ -75,7 +88,12 @@ class OutageWidgetReceiver : GlanceAppWidgetReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                OutageGlanceAppWidget().updateAll(context)
+                val db = EntryPointAccessors.fromApplication(
+                    context.applicationContext,
+                    GlanceWidgetEntryPoint::class.java,
+                ).database()
+                WidgetSlotAlarmScheduler.scheduleNext(context, db)
+                OutageGlanceAppWidget.refreshAll(context)
             } catch (e: Exception) {
                 Timber.w(e, "Failed to refresh widgets on time tick")
             } finally {

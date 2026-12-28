@@ -167,18 +167,18 @@ internal class WidgetDataLoader(
             theme = themeConfig,
         )
     }
+}
 
-    private fun slotStateFor(
-        startMinute: Int,
-        endMinute: Int,
-        nowMinute: Int,
-        isTomorrow: Boolean,
-    ): SlotState {
-        if (isTomorrow) return SlotState.UPCOMING
-        return when {
-            nowMinute in startMinute until endMinute -> SlotState.ACTIVE
-            nowMinute >= endMinute -> SlotState.PAST
-            else -> SlotState.UPCOMING
-        }
+internal fun slotStateFor(
+    startMinute: Int,
+    endMinute: Int,
+    nowMinute: Int,
+    isTomorrow: Boolean,
+): SlotState {
+    if (isTomorrow) return SlotState.UPCOMING
+    return when {
+        nowMinute in startMinute until endMinute -> SlotState.ACTIVE
+        nowMinute >= endMinute -> SlotState.PAST
+        else -> SlotState.UPCOMING
     }
 }

@@ -5,7 +5,10 @@ const {
   KharkivTelegramParser,
   parseAllKharkivQueues,
 } = require("../lib/parsers/kharkivTelegramParser");
-const { pickKharkivScheduleMessage } = require("../lib/kharkivPostDate");
+const {
+  pickKharkivScheduleMessage,
+  pickKharkivScheduleMessages,
+} = require("../lib/kharkivPostDate");
 
 const KYIV_2026_11_18 = new Date("2026-11-18T12:00:00+02:00");
 
@@ -73,5 +76,22 @@ describe("pickKharkivScheduleMessage", () => {
     );
     assert.equal(picked.dayYyyymmdd, 20261118);
     assert.match(picked.text, /08:30-12:00/);
+  });
+});
+
+describe("pickKharkivScheduleMessages", () => {
+  it("returns both today and tomorrow when tomorrow arrives first and today updates", () => {
+    const tomorrowPost = "на 19 листопада\n1.1 12:00-15:00";
+    const todayUpdated = "на 18 листопада оновлений графік\n1.1 09:00-11:00";
+    const picked = pickKharkivScheduleMessages(
+      [tomorrowPost, todayUpdated],
+      KYIV_2026_11_18,
+    );
+    assert.deepEqual(
+      picked.map((p) => p.dayYyyymmdd),
+      [20261118, 20261119],
+    );
+    assert.match(picked[0].text, /09:00-11:00/);
+    assert.match(picked[1].text, /12:00-15:00/);
   });
 });

@@ -2,6 +2,8 @@ import { hasCherkasyQueueLine } from "./parsers/cherkasyTelegramParser";
 import {
   extractUaDayMonthYyyymmdd,
   pickLatestSchedulePost,
+  pickSchedulePostsByDay,
+  type PickedSchedulePost,
 } from "./uaPostDate";
 
 export function extractCherkasyScheduleDayYyyymmdd(
@@ -11,9 +13,16 @@ export function extractCherkasyScheduleDayYyyymmdd(
   return extractUaDayMonthYyyymmdd(text, now);
 }
 
+export function pickCherkasyScheduleMessages(
+  messages: string[],
+  now: Date = new Date(),
+): PickedSchedulePost[] {
+  return pickSchedulePostsByDay(messages, hasCherkasyQueueLine, now);
+}
+
 export function pickCherkasyScheduleMessage(
   messages: string[],
   now: Date = new Date(),
-): { text: string; dayYyyymmdd: number } | null {
+): PickedSchedulePost | null {
   return pickLatestSchedulePost(messages, hasCherkasyQueueLine, now);
 }

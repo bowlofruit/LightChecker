@@ -6,14 +6,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.updateAppWidgetState
+import androidx.glance.appwidget.updateAll
 import androidx.glance.currentState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import com.bowlof.lightchecker.R
@@ -48,9 +51,11 @@ class OutageGlanceAppWidget : GlanceAppWidget() {
             val showTomorrow = widgetPrefs[SHOW_TOMORROW_KEY] ?: false
             val boundRegion = widgetPrefs[WIDGET_REGION_KEY]
             val boundQueue = widgetPrefs[WIDGET_QUEUE_KEY]
+            val refreshNonce = widgetPrefs[REFRESH_NONCE_KEY] ?: 0L
             val currentDay = KyivTime.todayYyyymmdd()
+            val nowMinute = KyivTime.currentMinuteOfDay()
 
-            val dataFlow = remember(boundRegion, boundQueue, showTomorrow, currentDay) {
+            val dataFlow = remember(boundRegion, boundQueue, showTomorrow, currentDay, nowMinute, refreshNonce) {
                 loader.observe(
                     boundRegion = boundRegion,
                     boundQueue = boundQueue,
@@ -75,9 +80,21 @@ class OutageGlanceAppWidget : GlanceAppWidget() {
         val WIDGET_REGION_KEY = stringPreferencesKey("widget_region_id")
         val WIDGET_QUEUE_KEY = stringPreferencesKey("widget_queue_id")
         internal val SHOW_TOMORROW_KEY = booleanPreferencesKey("show_tomorrow")
+        internal val REFRESH_NONCE_KEY = longPreferencesKey("refresh_nonce")
         internal val TOMORROW_PARAM = ActionParameters.Key<Boolean>("tomorrow")
         internal val DEEP_LINK_REGION_PARAM = ActionParameters.Key<String>(SyncScheduleWorker.EXTRA_REGION)
         internal val DEEP_LINK_QUEUE_PARAM = ActionParameters.Key<String>(SyncScheduleWorker.EXTRA_QUEUE)
+
+        suspend fun refreshAll(context: Context) {
+            val manager = GlanceAppWidgetManager(context)
+            val nonce = System.currentTimeMillis()
+            manager.getGlanceIds(OutageGlanceAppWidget::class.java).forEach { glanceId ->
+                updateAppWidgetState(context, glanceId) { prefs ->
+                    prefs[REFRESH_NONCE_KEY] = nonce
+                }
+            }
+            OutageGlanceAppWidget().updateAll(context)
+        }
     }
 }
 

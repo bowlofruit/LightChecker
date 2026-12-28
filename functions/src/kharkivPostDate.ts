@@ -2,6 +2,8 @@ import { parseAllKharkivQueues } from "./parsers/kharkivTelegramParser";
 import {
   extractUaDayMonthYyyymmdd,
   pickLatestSchedulePost,
+  pickSchedulePostsByDay,
+  type PickedSchedulePost,
 } from "./uaPostDate";
 
 export function extractKharkivScheduleDayYyyymmdd(
@@ -11,10 +13,21 @@ export function extractKharkivScheduleDayYyyymmdd(
   return extractUaDayMonthYyyymmdd(text, now);
 }
 
+export function pickKharkivScheduleMessages(
+  messages: string[],
+  now: Date = new Date(),
+): PickedSchedulePost[] {
+  return pickSchedulePostsByDay(
+    messages,
+    (msg) => parseAllKharkivQueues(msg).size > 0,
+    now,
+  );
+}
+
 export function pickKharkivScheduleMessage(
   messages: string[],
   now: Date = new Date(),
-): { text: string; dayYyyymmdd: number } | null {
+): PickedSchedulePost | null {
   return pickLatestSchedulePost(
     messages,
     (msg) => parseAllKharkivQueues(msg).size > 0,

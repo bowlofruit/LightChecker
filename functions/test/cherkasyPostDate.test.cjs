@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const {
   extractCherkasyScheduleDayYyyymmdd,
   pickCherkasyScheduleMessage,
+  pickCherkasyScheduleMessages,
 } = require("../lib/cherkasyPostDate");
 
 /** Фіксований «зараз» у зоні Kyiv (11 квітня 2026). */
@@ -71,5 +72,40 @@ describe("pickCherkasyScheduleMessage", () => {
     const msgApr10 = "на 10 квітня\n\n4.1 22:00 - 24:00";
     const picked = pickCherkasyScheduleMessage([msgApr10], KYIV_2026_04_11);
     assert.equal(picked.dayYyyymmdd, 20260410);
+  });
+});
+
+describe("pickCherkasyScheduleMessages", () => {
+  it("returns both today and tomorrow when tomorrow arrives first and today updates", () => {
+    const msgApr12 = "на 12 квітня\n\n1.1 09:00 - 11:00";
+    const msgApr11Old = "на 11 квітня\n\n1.1 06:00 - 08:00";
+    const msgApr11New = "Оновлений графік на 11 квітня\n\n1.1 10:00 - 12:00";
+
+    const picked = pickCherkasyScheduleMessages(
+      [msgApr11Old, msgApr12, msgApr11New],
+      KYIV_2026_04_11,
+    );
+
+    assert.deepEqual(
+      picked.map((p) => p.dayYyyymmdd),
+      [20260411, 20260412],
+    );
+    assert.match(picked[0].text, /10:00 - 12:00/);
+    assert.match(picked[1].text, /09:00 - 11:00/);
+  });
+
+  it("keeps today when tomorrow is the newest post", () => {
+    const msgApr11 = "на 11 квітня\n\n1.1 06:00 - 08:00";
+    const msgApr12 = "на 12 квітня\n\n1.1 09:00 - 11:00";
+
+    const picked = pickCherkasyScheduleMessages(
+      [msgApr11, msgApr12],
+      KYIV_2026_04_11,
+    );
+
+    assert.deepEqual(
+      picked.map((p) => p.dayYyyymmdd),
+      [20260411, 20260412],
+    );
   });
 });

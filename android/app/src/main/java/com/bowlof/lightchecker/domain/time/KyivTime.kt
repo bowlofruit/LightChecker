@@ -46,9 +46,13 @@ object KyivTime {
             .filter { it > nowMinute && it < MINUTES_PER_DAY }
             .minOrNull()
             ?: MINUTES_PER_DAY
-        return now.toLocalDate()
-            .atStartOfDay(zone)
-            .plusMinutes(nextMinute.toLong())
+        val date = now.toLocalDate()
+        val triggerDateTime = if (nextMinute == MINUTES_PER_DAY) {
+            date.plusDays(1).atStartOfDay(zone)
+        } else {
+            date.atTime(nextMinute / 60, nextMinute % 60).atZone(zone)
+        }
+        return triggerDateTime
             .plusSeconds(extraSeconds)
             .toInstant()
             .toEpochMilli()

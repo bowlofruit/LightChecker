@@ -36,33 +36,57 @@ export class LvivTelegramParser implements ScheduleParser {
     now: Date = new Date(),
     ocrFn: OcrRecognizeFn = ocrImage,
   ): Promise<LvivScheduleParseResult> {
-    const todayN = kyivTodayYyyymmdd(now);
-    const tomorrowN = kyivTomorrowYyyymmdd(now);
-    const allowed = new Set([String(todayN), String(tomorrowN)]);
-
-    const candidates = collectLvivScheduleCandidates(html);
-    if (candidates.length === 0) {
+    const days = await this.parseDaysFromHtml(html, now, ocrFn);
+    if (days.length === 0) {
       return { scheduleDayYyyymmdd: null, queues: new Map() };
     }
+    return days[days.length - 1]!;
+  }
 
+  /**
+   * Parse latest schedule image per day in [today, tomorrow] (Europe/Kyiv),
+   * capped to LVIV_MAX_SCHEDULE_CANDIDATES and stopping once older than today.
+   */
+  async parseDaysFromHtml(
+    html: string,
+    now: Date = new Date(),
+    ocrFn: OcrRecognizeFn = ocrImage,
+  ): Promise<LvivScheduleParseResult[]> {
+    const todayN = kyivTodayYyyymmdd(now);
+    const tomorrowN = kyivTomorrowYyyymmdd(now);
+    const allowed = new Set<number>([todayN, tomorrowN]);
+
+    const candidates = collectLvivScheduleCandidates(html);
+    if (candidates.length === 0) return [];
+
+    const byDay = new Map<number, LvivScheduleParseResult>();
     for (const { postId, imageUrl } of candidates) {
       try {
         const raw = await fetchImage(imageUrl);
         const text = await ocrFn(raw);
         const scheduleDayYyyymmdd = extractLvivScheduleDayYyyymmdd(text, now);
         if (scheduleDayYyyymmdd == null) continue;
-        if (!allowed.has(String(scheduleDayYyyymmdd))) continue;
+        if (scheduleDayYyyymmdd < todayN) break;
+        if (!allowed.has(scheduleDayYyyymmdd)) continue;
+        if (byDay.has(scheduleDayYyyymmdd)) continue;
 
         const queues = parseLvivScheduleText(text);
         if (queues.size === 0) continue;
 
-        return { scheduleDayYyyymmdd, queues, usedPostId: postId };
+        byDay.set(scheduleDayYyyymmdd, {
+          scheduleDayYyyymmdd,
+          queues,
+          usedPostId: postId,
+        });
+        if (byDay.size === allowed.size) break;
       } catch {
         continue;
       }
     }
 
-    return { scheduleDayYyyymmdd: null, queues: new Map() };
+    return [...byDay.values()].sort(
+      (a, b) => (a.scheduleDayYyyymmdd ?? 0) - (b.scheduleDayYyyymmdd ?? 0),
+    );
   }
 }
 

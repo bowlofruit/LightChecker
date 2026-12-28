@@ -1,4 +1,5 @@
 import { extractDtekScheduleDayYyyymmdd } from "../dtekPostDate";
+import { kyivTodayYyyymmdd, kyivTomorrowYyyymmdd } from "../kyivDate";
 import { fetchImage } from "./imageFetch";
 import { ocrImage, type OcrRecognizeFn } from "./ocrImage";
 import {
@@ -19,24 +20,35 @@ export type ChannelPost = TelegramChannelPost;
 export { extractDtekScheduleDayYyyymmdd, sliceDtekTextForRegion } from "../dtekPostDate";
 
 const DTEK_CHANNEL = "dtek_ua";
+const DTEK_MAX_SCHEDULE_CANDIDATES = 4;
 const REGION_KEYWORDS: Record<string, string> = {
   "Київщин": "kyiv",
   "Одещин": "odesa",
   "Дніпропетровщин": "dnipro",
 };
 
+function filterTargetPosts(
+  posts: ChannelPost[],
+  targetRegionId: string,
+): ChannelPost[] {
+  return posts.filter((p) => {
+    if (!/графік|відключен/i.test(p.text)) return false;
+    return detectRegionFromText(p.text) === targetRegionId;
+  });
+}
+
 export function fingerprintDtekForRegion(
   posts: ChannelPost[],
   targetRegionId: string,
 ): string | null {
-  const targetPosts = posts.filter((p) => {
-    if (!/графік|відключен/i.test(p.text)) return false;
-    return detectRegionFromText(p.text) === targetRegionId;
-  });
+  const targetPosts = filterTargetPosts(posts, targetRegionId);
   if (targetPosts.length === 0) return null;
-  const latest = targetPosts[targetPosts.length - 1]!;
-  const hash = shortSha256(`${latest.text}|${latest.imageUrls.join(",")}`);
-  return `${DTEK_CHANNEL}/${latest.postId}#${hash}`;
+  const tail = targetPosts.slice(-DTEK_MAX_SCHEDULE_CANDIDATES);
+  const parts = tail.map((post) => {
+    const hash = shortSha256(`${post.text}|${post.imageUrls.join(",")}`);
+    return `${post.postId}:${hash}`;
+  });
+  return `${DTEK_CHANNEL}|${parts.join("|")}`;
 }
 
 export class DtekTelegramParser implements ScheduleParser {
@@ -58,50 +70,90 @@ export class DtekTelegramParser implements ScheduleParser {
   async parseFromPosts(
     posts: ChannelPost[],
     ocrFn: OcrRecognizeFn = ocrImage,
+    now: Date = new Date(),
   ): Promise<DtekScheduleParseResult> {
-    const result = new Map<string, [number, number][]>();
-
-    const targetPosts = posts.filter((p) => {
-      if (!/графік|відключен/i.test(p.text)) return false;
-      return detectRegionFromText(p.text) === this.targetRegionId;
-    });
-
-    if (targetPosts.length === 0) {
-      return { scheduleDayYyyymmdd: null, queues: result };
+    const days = await this.parseDaysFromPosts(posts, ocrFn, now);
+    if (days.length === 0) {
+      return { scheduleDayYyyymmdd: null, queues: new Map() };
     }
-
-    const latest = targetPosts[targetPosts.length - 1]!;
-    const scheduleDayYyyymmdd = extractDtekScheduleDayYyyymmdd(
-      latest.text,
-      this.targetRegionId,
-    );
-
-    const scheduleImages = latest.imageUrls.filter(
-      (url) => !url.includes("user_photo"),
-    );
-    const imagesToOcr =
-      scheduleImages.length > 2 ? scheduleImages.slice(1) : scheduleImages;
-
-    const imageResults = await Promise.allSettled(
-      imagesToOcr.map(async (url) => {
-        const raw = await fetchImage(url);
-        if (raw.length < 15000) return null;
-        const text = await ocrFn(raw);
-        return parseDtekScheduleText(text);
-      }),
-    );
-
-    for (const r of imageResults) {
-      if (r.status !== "fulfilled" || !r.value) continue;
-      for (const [queueId, intervals] of r.value) {
-        const list = result.get(queueId) ?? [];
-        list.push(...intervals);
-        result.set(queueId, list);
-      }
-    }
-
-    return { scheduleDayYyyymmdd, queues: result };
+    return days[days.length - 1]!;
   }
+
+  /**
+   * Parse latest schedule post per day in [today, tomorrow] (Europe/Kyiv),
+   * capped to DTEK_MAX_SCHEDULE_CANDIDATES and stopping once older than today.
+   */
+  async parseDaysFromPosts(
+    posts: ChannelPost[],
+    ocrFn: OcrRecognizeFn = ocrImage,
+    now: Date = new Date(),
+  ): Promise<DtekScheduleParseResult[]> {
+    const targetPosts = filterTargetPosts(posts, this.targetRegionId);
+    if (targetPosts.length === 0) return [];
+
+    const today = kyivTodayYyyymmdd(now);
+    const tomorrow = kyivTomorrowYyyymmdd(now);
+    const allowed = new Set<number>([today, tomorrow]);
+    const selected = new Map<number, ChannelPost>();
+    const recentFirst = [...targetPosts]
+      .reverse()
+      .slice(0, DTEK_MAX_SCHEDULE_CANDIDATES);
+
+    for (const post of recentFirst) {
+      const scheduleDayYyyymmdd = extractDtekScheduleDayYyyymmdd(
+        post.text,
+        this.targetRegionId,
+        now,
+      );
+      if (scheduleDayYyyymmdd == null) continue;
+      if (scheduleDayYyyymmdd < today) break;
+      if (!allowed.has(scheduleDayYyyymmdd)) continue;
+      if (selected.has(scheduleDayYyyymmdd)) continue;
+
+      selected.set(scheduleDayYyyymmdd, post);
+      if (selected.size === allowed.size) break;
+    }
+
+    const sortedDays = [...selected.entries()].sort((a, b) => a[0] - b[0]);
+    const results: DtekScheduleParseResult[] = [];
+    for (const [scheduleDayYyyymmdd, post] of sortedDays) {
+      const queues = await ocrDtekPost(post, ocrFn);
+      if (queues.size === 0) continue;
+      results.push({ scheduleDayYyyymmdd, queues });
+    }
+    return results;
+  }
+}
+
+async function ocrDtekPost(
+  post: ChannelPost,
+  ocrFn: OcrRecognizeFn,
+): Promise<Map<string, [number, number][]>> {
+  const result = new Map<string, [number, number][]>();
+  const scheduleImages = post.imageUrls.filter(
+    (url) => !url.includes("user_photo"),
+  );
+  const imagesToOcr =
+    scheduleImages.length > 2 ? scheduleImages.slice(1) : scheduleImages;
+
+  const imageResults = await Promise.allSettled(
+    imagesToOcr.map(async (url) => {
+      const raw = await fetchImage(url);
+      if (raw.length < 15000) return null;
+      const text = await ocrFn(raw);
+      return parseDtekScheduleText(text);
+    }),
+  );
+
+  for (const r of imageResults) {
+    if (r.status !== "fulfilled" || !r.value) continue;
+    for (const [queueId, intervals] of r.value) {
+      const list = result.get(queueId) ?? [];
+      list.push(...intervals);
+      result.set(queueId, list);
+    }
+  }
+  return result;
 }
 
 export async function fetchDtekChannelHtml(): Promise<string> {

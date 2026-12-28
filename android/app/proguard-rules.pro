@@ -45,6 +45,12 @@
     <init>(...);
 }
 
+# Glance ActionCallbackBroadcastReceiver instantiates ActionCallback via reflection (<init>());
+# glance-appwidget's consumer rule only keeps the class name, not the no-arg constructor in R8 full mode.
+-keep public class com.bowlof.lightchecker.widget.ToggleDayAction {
+    public <init>();
+}
+
 # Keep enum values() / valueOf(String) for domain enums parsed from strings
 -keepclassmembers enum com.bowlof.lightchecker.domain.model.* {
     public static **[] values();

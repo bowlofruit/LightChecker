@@ -63,16 +63,24 @@ internal fun OutageWidgetContent(
             .fillMaxSize()
             .background(colors.background)
             .cornerRadius(16.dp)
-            .padding(spec.containerPadding)
-            .clickable(openActivityAction),
+            .padding(spec.containerPadding),
     ) {
-        WidgetHeader(data = data, showTomorrow = showTomorrow, spec = spec, colors = colors)
+        WidgetHeader(
+            data = data,
+            showTomorrow = showTomorrow,
+            spec = spec,
+            colors = colors,
+            openActivityAction = openActivityAction,
+        )
 
         Spacer(modifier = GlanceModifier.height(6.dp))
 
         if (data.emptyMessage != null) {
             Box(
-                modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .defaultWeight()
+                    .clickable(openActivityAction),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text(
@@ -123,63 +131,71 @@ private fun WidgetHeader(
     showTomorrow: Boolean,
     spec: WidgetLayoutSpec,
     colors: WidgetThemeColors,
+    openActivityAction: Action,
 ) {
     val useBalancedSpacing = data.cityTitle.length <= 10
     Row(
         modifier = GlanceModifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = data.cityTitle,
-            modifier = if (useBalancedSpacing) GlanceModifier else GlanceModifier.defaultWeight(),
-            style = TextStyle(
-                color = colors.cityText,
-                fontSize = spec.headerSize,
-                fontWeight = FontWeight.Bold,
-            ),
-            maxLines = 1,
-        )
-        val queueLabel = if (spec.useFullQueueLabel) data.queueFull else data.queueShort
-        if (queueLabel != null) {
+        Row(
+            modifier = GlanceModifier
+                .defaultWeight()
+                .clickable(openActivityAction),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = data.cityTitle,
+                modifier = if (useBalancedSpacing) GlanceModifier else GlanceModifier.defaultWeight(),
+                style = TextStyle(
+                    color = colors.cityText,
+                    fontSize = spec.headerSize,
+                    fontWeight = FontWeight.Bold,
+                ),
+                maxLines = 1,
+            )
+            val queueLabel = if (spec.useFullQueueLabel) data.queueFull else data.queueShort
+            if (queueLabel != null) {
+                if (useBalancedSpacing) {
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                } else {
+                    Spacer(modifier = GlanceModifier.width(spec.headerGap))
+                }
+                Box(
+                    modifier = GlanceModifier
+                        .background(colors.badgeBackground)
+                        .cornerRadius(6.dp)
+                        .padding(horizontal = spec.headerChipPaddingH + 1.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = queueLabel,
+                        maxLines = 1,
+                        style = TextStyle(
+                            color = colors.badgeText,
+                            fontSize = spec.headerSize,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                        ),
+                    )
+                }
+            }
             if (useBalancedSpacing) {
                 Spacer(modifier = GlanceModifier.defaultWeight())
             } else {
                 Spacer(modifier = GlanceModifier.width(spec.headerGap))
             }
-            Box(
-                modifier = GlanceModifier
-                    .background(colors.badgeBackground)
-                    .cornerRadius(6.dp)
-                    .padding(horizontal = spec.headerChipPaddingH + 1.dp, vertical = 2.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = queueLabel,
-                    maxLines = 1,
-                    style = TextStyle(
-                        color = colors.badgeText,
-                        fontSize = spec.headerSize,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                    ),
-                )
-            }
-        }
-        if (useBalancedSpacing) {
-            Spacer(modifier = GlanceModifier.defaultWeight())
-        } else {
-            Spacer(modifier = GlanceModifier.width(spec.headerGap))
         }
         Box(
             modifier = GlanceModifier
                 .background(colors.chipBackground)
                 .cornerRadius(8.dp)
-                .padding(horizontal = spec.headerChipPaddingH, vertical = 2.dp)
                 .clickable(
                     actionRunCallback<ToggleDayAction>(
                         actionParametersOf(OutageGlanceAppWidget.TOMORROW_PARAM to !showTomorrow),
                     ),
-                ),
+                )
+                .padding(horizontal = spec.headerChipPaddingH, vertical = 2.dp),
             contentAlignment = Alignment.Center,
         ) {
             val dayText = if (spec.useFullDayLabel) data.dayLabelFull else data.dayLabelShort

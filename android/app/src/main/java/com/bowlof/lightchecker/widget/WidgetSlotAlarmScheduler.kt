@@ -13,7 +13,6 @@ internal object WidgetSlotAlarmScheduler {
 
     const val ACTION_WIDGET_SLOT_TICK = "com.bowlof.lightchecker.ACTION_WIDGET_SLOT_TICK"
     private const val REQUEST_CODE = 4042
-    private const val FALLBACK_WINDOW_MS = 60_000L
 
     suspend fun scheduleNext(context: Context, db: LightCheckerDatabase) {
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
@@ -35,10 +34,9 @@ internal object WidgetSlotAlarmScheduler {
                     pendingIntent,
                 )
             } else {
-                alarmManager.setWindow(
+                alarmManager.setAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
                     triggerAtMillis,
-                    FALLBACK_WINDOW_MS,
                     pendingIntent,
                 )
             }

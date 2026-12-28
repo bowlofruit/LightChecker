@@ -38,11 +38,39 @@ export function extractUaDayMonthYyyymmdd(
   return yyyymmddFromGraphicDayMonth(day, month, now);
 }
 
+export type PickedSchedulePost = {
+  text: string;
+  dayYyyymmdd: number;
+};
+
+export function pickSchedulePostsByDay(
+  messages: string[],
+  isCandidate: (msg: string) => boolean,
+  now: Date = new Date(),
+): PickedSchedulePost[] {
+  const candidates = messages.filter(isCandidate);
+  if (candidates.length === 0) return [];
+
+  const today = kyivTodayYyyymmdd(now);
+  const tomorrow = kyivTomorrowYyyymmdd(now);
+  const allowed = new Set<number>([today, tomorrow]);
+  const byDay = new Map<number, PickedSchedulePost>();
+
+  for (const text of [...candidates].reverse()) {
+    const dayYyyymmdd = extractUaDayMonthYyyymmdd(text, now) ?? today;
+    if (!allowed.has(dayYyyymmdd) || byDay.has(dayYyyymmdd)) continue;
+    byDay.set(dayYyyymmdd, { text, dayYyyymmdd });
+    if (byDay.size === allowed.size) break;
+  }
+
+  return [...byDay.values()].sort((a, b) => a.dayYyyymmdd - b.dayYyyymmdd);
+}
+
 export function pickLatestSchedulePost(
   messages: string[],
   isCandidate: (msg: string) => boolean,
   now: Date = new Date(),
-): { text: string; dayYyyymmdd: number } | null {
+): PickedSchedulePost | null {
   const candidates = messages.filter(isCandidate);
   if (candidates.length === 0) return null;
 

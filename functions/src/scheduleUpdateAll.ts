@@ -1,7 +1,7 @@
 import type { Firestore } from "firebase-admin/firestore";
 import type { Messaging } from "firebase-admin/messaging";
 import * as logger from "firebase-functions/logger";
-import { pickCherkasyScheduleMessage } from "./cherkasyPostDate";
+import { pickCherkasyScheduleMessages } from "./cherkasyPostDate";
 import { kyivTodayYyyymmdd } from "./kyivDate";
 import { lvivCandidatesFingerprint } from "./lvivTelegramCandidates";
 import {
@@ -22,7 +22,7 @@ import {
 } from "./parsers/lvivTelegramParser";
 import { withOcrWorker, type OcrRecognizeFn } from "./parsers/ocrImage";
 import { applyScheduleUpdate } from "./schedulePipeline";
-import { pickKharkivScheduleMessage } from "./kharkivPostDate";
+import { pickKharkivScheduleMessages } from "./kharkivPostDate";
 import {
   extractKharkivMessagesFromHtml,
   fetchKharkivChannelHtml,
@@ -71,16 +71,22 @@ async function saveSourceFingerprints(
     .set(updates, { merge: true });
 }
 
+type DayQueuesEntry = {
+  dayYyyymmdd: number;
+  queues: Map<string, [number, number][]>;
+};
+
 async function writeCityQueues(
   db: Firestore,
   messaging: Messaging,
   regionId: string,
   day: number,
   queues: Map<string, [number, number][]>,
+  now: Date,
 ): Promise<{ updated: number; skipped: number }> {
   const results = await Promise.all(
     [...queues.entries()].map(([queueId, intervals]) =>
-      applyScheduleUpdate(db, messaging, regionId, queueId, day, intervals),
+      applyScheduleUpdate(db, messaging, regionId, queueId, day, intervals, now),
     ),
   );
   let updated = 0;
@@ -92,11 +98,36 @@ async function writeCityQueues(
   return { updated, skipped };
 }
 
+async function writeParsedDays(
+  db: Firestore,
+  messaging: Messaging,
+  regionId: string,
+  entries: DayQueuesEntry[],
+  now: Date,
+): Promise<{ updated: number; skipped: number }> {
+  let updated = 0;
+  let skipped = 0;
+  for (const entry of entries) {
+    const res = await writeCityQueues(
+      db,
+      messaging,
+      regionId,
+      entry.dayYyyymmdd,
+      entry.queues,
+      now,
+    );
+    updated += res.updated;
+    skipped += res.skipped;
+  }
+  return { updated, skipped };
+}
+
 export async function updateAllCities(
   db: Firestore,
   messaging: Messaging,
 ): Promise<CityResult[]> {
-  const day = kyivTodayYyyymmdd();
+  const now = new Date();
+  const day = kyivTodayYyyymmdd(now);
   const prevFp = await loadSourceFingerprints(db);
   const newFingerprints: Record<string, string> = {};
 
@@ -123,6 +154,7 @@ export async function updateAllCities(
           db,
           messaging,
           day,
+          now,
           cherkasyFetch.value,
           prevFp,
           newFingerprints,
@@ -147,7 +179,7 @@ export async function updateAllCities(
           processDtekCityFromPosts(
             db,
             messaging,
-            day,
+            now,
             posts,
             city.regionId,
             city.label,
@@ -176,7 +208,7 @@ export async function updateAllCities(
         processLvivFromHtml(
           db,
           messaging,
-          day,
+          now,
           lvivFetch.value,
           prevFp,
           newFingerprints,
@@ -199,7 +231,7 @@ export async function updateAllCities(
         processKharkivFromHtml(
           db,
           messaging,
-          day,
+          now,
           kharkivFetch.value,
           prevFp,
           newFingerprints,
@@ -228,6 +260,7 @@ async function processCherkasyFromHtml(
   db: Firestore,
   messaging: Messaging,
   day: number,
+  now: Date,
   html: string,
   prevFp: Record<string, unknown>,
   newFingerprints: Record<string, string>,
@@ -245,8 +278,8 @@ async function processCherkasyFromHtml(
     }
 
     const messages = extractCherkasyMessagesFromHtml(html);
-    const picked = pickCherkasyScheduleMessage(messages);
-    if (!picked) {
+    const pickedPosts = pickCherkasyScheduleMessages(messages, now);
+    if (pickedPosts.length === 0) {
       return {
         regionId: "cherkasy",
         queuesUpdated: 0,
@@ -255,37 +288,46 @@ async function processCherkasyFromHtml(
       };
     }
 
-    const { text: scheduleMsg, dayYyyymmdd: dayForCherkasy } = picked;
-    if (dayForCherkasy !== day) {
-      logger.info("cherkasy_schedule_day_from_post", {
-        postDay: dayForCherkasy,
-        kyivToday: day,
-      });
+    const entries: DayQueuesEntry[] = [];
+    for (const { text: scheduleMsg, dayYyyymmdd: dayForCherkasy } of pickedPosts) {
+      if (dayForCherkasy !== day) {
+        logger.info("cherkasy_schedule_day_from_post", {
+          postDay: dayForCherkasy,
+          kyivToday: day,
+        });
+      }
+
+      const allQueues = cherkasyParseAll(scheduleMsg);
+      if (allQueues.size === 0) continue;
+
+      if (allQueues.size >= 4) {
+        for (const q of ALL_STANDARD_QUEUES) {
+          if (!allQueues.has(q)) {
+            allQueues.set(q, []);
+          }
+        }
+      }
+      entries.push({ dayYyyymmdd: dayForCherkasy, queues: allQueues });
     }
 
-    const allQueues = cherkasyParseAll(scheduleMsg);
-    if (allQueues.size === 0) {
+    if (entries.length === 0) {
       return { regionId: "cherkasy", queuesUpdated: 0, queuesSkipped: 0 };
     }
 
-    if (allQueues.size >= 4) {
-      for (const q of ALL_STANDARD_QUEUES) {
-        if (!allQueues.has(q)) {
-          allQueues.set(q, []);
-        }
-      }
-    }
-
-    const { updated, skipped } = await writeCityQueues(
+    const { updated, skipped } = await writeParsedDays(
       db,
       messaging,
       "cherkasy",
-      dayForCherkasy,
-      allQueues,
+      entries,
+      now,
     );
 
     if (fp) newFingerprints.cherkasy = fp;
-    logger.info("cherkasy_done", { updated, skipped });
+    logger.info("cherkasy_done", {
+      days: entries.map((e) => e.dayYyyymmdd),
+      updated,
+      skipped,
+    });
     return {
       regionId: "cherkasy",
       queuesUpdated: updated,
@@ -305,7 +347,7 @@ async function processCherkasyFromHtml(
 async function processDtekCityFromPosts(
   db: Firestore,
   messaging: Messaging,
-  day: number,
+  now: Date,
   posts: ChannelPost[],
   regionId: string,
   label: string,
@@ -327,25 +369,31 @@ async function processDtekCityFromPosts(
     }
 
     const parser = new DtekTelegramParser(regionId);
-    const { scheduleDayYyyymmdd, queues } = await parser.parseFromPosts(
-      posts,
-      ocr,
-    );
-    if (queues.size === 0) {
+    const parsedDays = await parser.parseDaysFromPosts(posts, ocr, now);
+    const entries: DayQueuesEntry[] = parsedDays
+      .filter((d) => d.scheduleDayYyyymmdd != null && d.queues.size > 0)
+      .map((d) => ({
+        dayYyyymmdd: d.scheduleDayYyyymmdd!,
+        queues: d.queues,
+      }));
+    if (entries.length === 0) {
       return { regionId, queuesUpdated: 0, queuesSkipped: 0 };
     }
 
-    const dayForDtek = scheduleDayYyyymmdd ?? day;
-    const { updated, skipped } = await writeCityQueues(
+    const { updated, skipped } = await writeParsedDays(
       db,
       messaging,
       regionId,
-      dayForDtek,
-      queues,
+      entries,
+      now,
     );
 
     if (fp) newFingerprints[metaKey] = fp;
-    logger.info(`${label}_done`, { updated, skipped });
+    logger.info(`${label}_done`, {
+      days: entries.map((e) => e.dayYyyymmdd),
+      updated,
+      skipped,
+    });
     return { regionId, queuesUpdated: updated, queuesSkipped: skipped };
   } catch (e) {
     logger.error(`${label}_error`, e);
@@ -361,7 +409,7 @@ async function processDtekCityFromPosts(
 async function processLvivFromHtml(
   db: Firestore,
   messaging: Messaging,
-  day: number,
+  now: Date,
   html: string,
   prevFp: Record<string, unknown>,
   newFingerprints: Record<string, string>,
@@ -380,27 +428,36 @@ async function processLvivFromHtml(
     }
 
     const parser = new LvivTelegramParser();
-    const { scheduleDayYyyymmdd, queues, usedPostId } =
-      await parser.parseFromHtml(html, new Date(), ocr);
-    if (queues.size === 0) {
+    const parsedDays = await parser.parseDaysFromHtml(html, now, ocr);
+    const entries: DayQueuesEntry[] = [];
+    for (const d of parsedDays) {
+      if (d.scheduleDayYyyymmdd == null || d.queues.size === 0) continue;
+      if (d.usedPostId) {
+        logger.info("lviv_accepted_post", {
+          usedPostId: d.usedPostId,
+          day: d.scheduleDayYyyymmdd,
+        });
+      }
+      entries.push({ dayYyyymmdd: d.scheduleDayYyyymmdd, queues: d.queues });
+    }
+    if (entries.length === 0) {
       return { regionId: "lviv", queuesUpdated: 0, queuesSkipped: 0 };
     }
 
-    if (usedPostId) {
-      logger.info("lviv_accepted_post", { usedPostId });
-    }
-
-    const dayForLviv = scheduleDayYyyymmdd ?? day;
-    const { updated, skipped } = await writeCityQueues(
+    const { updated, skipped } = await writeParsedDays(
       db,
       messaging,
       "lviv",
-      dayForLviv,
-      queues,
+      entries,
+      now,
     );
 
     if (fp) newFingerprints.lviv = fp;
-    logger.info("lviv_done", { updated, skipped });
+    logger.info("lviv_done", {
+      days: entries.map((e) => e.dayYyyymmdd),
+      updated,
+      skipped,
+    });
     return { regionId: "lviv", queuesUpdated: updated, queuesSkipped: skipped };
   } catch (e) {
     logger.error("lviv_error", e);
@@ -416,7 +473,7 @@ async function processLvivFromHtml(
 async function processKharkivFromHtml(
   db: Firestore,
   messaging: Messaging,
-  day: number,
+  now: Date,
   html: string,
   prevFp: Record<string, unknown>,
   newFingerprints: Record<string, string>,
@@ -434,8 +491,8 @@ async function processKharkivFromHtml(
     }
 
     const messages = extractKharkivMessagesFromHtml(html);
-    const picked = pickKharkivScheduleMessage(messages);
-    if (!picked) {
+    const pickedPosts = pickKharkivScheduleMessages(messages, now);
+    if (pickedPosts.length === 0) {
       return {
         regionId: "kharkiv",
         queuesUpdated: 0,
@@ -444,22 +501,30 @@ async function processKharkivFromHtml(
       };
     }
 
-    const { text: scheduleMsg, dayYyyymmdd: dayForKharkiv } = picked;
-    const allQueues = parseAllKharkivQueues(scheduleMsg);
-    if (allQueues.size === 0) {
+    const entries: DayQueuesEntry[] = [];
+    for (const { text: scheduleMsg, dayYyyymmdd: dayForKharkiv } of pickedPosts) {
+      const allQueues = parseAllKharkivQueues(scheduleMsg);
+      if (allQueues.size === 0) continue;
+      entries.push({ dayYyyymmdd: dayForKharkiv, queues: allQueues });
+    }
+    if (entries.length === 0) {
       return { regionId: "kharkiv", queuesUpdated: 0, queuesSkipped: 0 };
     }
 
-    const { updated, skipped } = await writeCityQueues(
+    const { updated, skipped } = await writeParsedDays(
       db,
       messaging,
       "kharkiv",
-      dayForKharkiv,
-      allQueues,
+      entries,
+      now,
     );
 
     if (fp) newFingerprints.kharkiv = fp;
-    logger.info("kharkiv_done", { updated, skipped });
+    logger.info("kharkiv_done", {
+      days: entries.map((e) => e.dayYyyymmdd),
+      updated,
+      skipped,
+    });
     return {
       regionId: "kharkiv",
       queuesUpdated: updated,

@@ -9,7 +9,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
-import androidx.glance.appwidget.updateAll
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.BackoffPolicy
 import androidx.work.Configuration
@@ -19,12 +18,15 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.bowlof.lightchecker.data.messaging.FirebaseTopicManager
+import com.bowlof.lightchecker.di.GlanceWidgetEntryPoint
 import com.bowlof.lightchecker.domain.repository.AppUpdateRepository
 import com.bowlof.lightchecker.widget.OutageGlanceAppWidget
+import com.bowlof.lightchecker.widget.WidgetSlotAlarmScheduler
 import com.bowlof.lightchecker.work.PeriodicSyncWorker
 import com.google.firebase.FirebaseApp
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import dagger.Lazy
+import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,8 +54,14 @@ class LightCheckerApplication : Application(), Configuration.Provider {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != Intent.ACTION_USER_PRESENT) return
             appScope.launch {
-                runCatching { OutageGlanceAppWidget().updateAll(context) }
-                    .onFailure { Timber.w(it, "widget update on unlock") }
+                runCatching {
+                    val db = EntryPointAccessors.fromApplication(
+                        context.applicationContext,
+                        GlanceWidgetEntryPoint::class.java,
+                    ).database()
+                    WidgetSlotAlarmScheduler.scheduleNext(context, db)
+                    OutageGlanceAppWidget.refreshAll(context)
+                }.onFailure { Timber.w(it, "widget update on unlock") }
             }
         }
     }
