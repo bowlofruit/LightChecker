@@ -10,6 +10,7 @@ import com.bowlof.lightchecker.data.messaging.FirebaseTopicManager
 import com.bowlof.lightchecker.domain.model.LocationSource
 import com.bowlof.lightchecker.domain.model.SavedPlace
 import com.bowlof.lightchecker.domain.repository.LocationsRepository
+import com.bowlof.lightchecker.reminder.OutageReminderScheduler
 import com.bowlof.lightchecker.widget.OutageGlanceAppWidget
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -67,6 +68,8 @@ class LocationsRepositoryImpl @Inject constructor(
         }
         topicManager.syncSubscriptionsAfterDataChange()
         if (setAsWidgetPrimary) refreshHomeScreenWidget()
+        runCatching { OutageReminderScheduler.reschedule(context) }
+            .onFailure { Timber.w(it, "reminder reschedule after add") }
         return id
     }
 
@@ -75,6 +78,8 @@ class LocationsRepositoryImpl @Inject constructor(
         dao.delete(row)
         topicManager.syncSubscriptionsAfterDataChange()
         refreshHomeScreenWidget()
+        runCatching { OutageReminderScheduler.reschedule(context) }
+            .onFailure { Timber.w(it, "reminder reschedule after delete") }
     }
 
     override suspend fun setWidgetPrimary(id: Long) {
@@ -89,6 +94,8 @@ class LocationsRepositoryImpl @Inject constructor(
 
     override suspend fun setNotificationsEnabled(id: Long, enabled: Boolean) {
         dao.setNotificationsEnabled(id, enabled)
+        runCatching { OutageReminderScheduler.reschedule(context) }
+            .onFailure { Timber.w(it, "reminder reschedule after notifications toggle") }
     }
 
     override suspend fun swapSortOrder(idA: Long, idB: Long) {

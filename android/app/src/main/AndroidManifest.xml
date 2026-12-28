@@ -67,6 +67,14 @@
                 android:resource="@xml/outage_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".reminder.OutageReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.bowlof.lightchecker.ACTION_OUTAGE_REMINDER" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

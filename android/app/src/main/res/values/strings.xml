@@ -70,6 +70,18 @@
     <string name="notification_channel_description">Сповіщення про зміни графіка відключень</string>
     <string name="notification_schedule_updated">Розклад оновлено для %1$s</string>
 
+    <string name="settings_reminder_lead_time_title">Попереджати про вимкнення/ввімкнення за</string>
+    <string name="reminder_lead_off">Вимк.</string>
+    <string name="reminder_lead_5">5 хв</string>
+    <string name="reminder_lead_10">10 хв</string>
+    <string name="reminder_lead_15">15 хв</string>
+    <string name="reminder_channel_name">Нагадування про графік</string>
+    <string name="reminder_channel_description">Попередження перед вимкненням або ввімкненням світла</string>
+    <string name="reminder_notification_outage_title">Скоро вимкнення світла</string>
+    <string name="reminder_notification_outage_body">%1$s (%2$s): очікується вимкнення о %3$s</string>
+    <string name="reminder_notification_restoration_title">Скоро ввімкнення світла</string>
+    <string name="reminder_notification_restoration_body">%1$s (%2$s): очікується ввімкнення о %3$s</string>
+
     <string name="schedule_add_widget">Додати віджет</string>
 
     <string name="widget_no_place">Додайте місце в застосунку</string>

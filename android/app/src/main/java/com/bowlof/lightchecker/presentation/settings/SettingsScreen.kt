@@ -55,6 +55,7 @@ fun SettingsRoute(
 ) {
     val places by viewModel.places.collectAsStateWithLifecycle()
     val themeConfig by viewModel.themeConfig.collectAsStateWithLifecycle()
+    val reminderLeadTime by viewModel.reminderLeadTime.collectAsStateWithLifecycle()
     var placeToDelete by remember { mutableStateOf<SavedPlace?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -123,6 +124,11 @@ fun SettingsRoute(
                 )
             }
             item {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+                ReminderSection(
+                    selectedLeadTime = reminderLeadTime,
+                    onLeadTimeSelected = viewModel::setReminderLeadTime,
+                )
                 HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
                 AppearanceSection(
                     themeConfig = themeConfig,

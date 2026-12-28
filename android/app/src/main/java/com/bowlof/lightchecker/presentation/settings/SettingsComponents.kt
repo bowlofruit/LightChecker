@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.bowlof.lightchecker.R
 import com.bowlof.lightchecker.domain.model.AppThemeConfig
+import com.bowlof.lightchecker.domain.model.ReminderLeadTime
 import com.bowlof.lightchecker.domain.model.SavedPlace
 import com.bowlof.lightchecker.domain.model.ThemeMode
 import com.bowlof.lightchecker.domain.model.ThemePalette
@@ -77,6 +78,37 @@ internal fun DeletePlaceConfirmDialog(
             }
         },
     )
+}
+
+@Composable
+internal fun ReminderSection(
+    selectedLeadTime: ReminderLeadTime,
+    onLeadTimeSelected: (ReminderLeadTime) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = stringResource(R.string.settings_reminder_lead_time_title),
+            style = MaterialTheme.typography.titleMedium,
+        )
+
+        val options = listOf(
+            ReminderLeadTime.OFF to stringResource(R.string.reminder_lead_off),
+            ReminderLeadTime.MIN_5 to stringResource(R.string.reminder_lead_5),
+            ReminderLeadTime.MIN_10 to stringResource(R.string.reminder_lead_10),
+            ReminderLeadTime.MIN_15 to stringResource(R.string.reminder_lead_15),
+        )
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            options.forEachIndexed { index, (leadTime, label) ->
+                SegmentedButton(
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                    selected = selectedLeadTime == leadTime,
+                    onClick = { onLeadTimeSelected(leadTime) },
+                ) {
+                    Text(label, maxLines = 1)
+                }
+            }
+        }
+    }
 }
 
 @Composable

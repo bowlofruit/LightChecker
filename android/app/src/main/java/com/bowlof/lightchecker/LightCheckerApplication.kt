@@ -20,6 +20,7 @@ import androidx.work.WorkManager
 import com.bowlof.lightchecker.data.messaging.FirebaseTopicManager
 import com.bowlof.lightchecker.di.GlanceWidgetEntryPoint
 import com.bowlof.lightchecker.domain.repository.AppUpdateRepository
+import com.bowlof.lightchecker.reminder.OutageReminderScheduler
 import com.bowlof.lightchecker.widget.OutageGlanceAppWidget
 import com.bowlof.lightchecker.widget.WidgetSlotAlarmScheduler
 import com.bowlof.lightchecker.work.PeriodicSyncWorker
@@ -84,6 +85,10 @@ class LightCheckerApplication : Application(), Configuration.Provider {
                 .onFailure { Timber.w(it, "old apk cleanup") }
         }
         appScope.launch {
+            runCatching { OutageReminderScheduler.reschedule(this@LightCheckerApplication) }
+                .onFailure { Timber.w(it, "initial reminder schedule") }
+        }
+        appScope.launch {
             runCatching {
                 if (FirebaseApp.getApps(this@LightCheckerApplication).isNotEmpty()) {
                     topicManager.get().syncSubscriptionsAfterDataChange()
@@ -123,6 +128,7 @@ class LightCheckerApplication : Application(), Configuration.Provider {
     }
 
     private fun createNotificationChannel() {
+        val manager = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
             NOTIFICATION_CHANNEL_ID,
             getString(R.string.notification_channel_name),
@@ -130,11 +136,19 @@ class LightCheckerApplication : Application(), Configuration.Provider {
         ).apply {
             description = getString(R.string.notification_channel_description)
         }
-        getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(channel)
+        val reminderChannel = NotificationChannel(
+            REMINDER_NOTIFICATION_CHANNEL_ID,
+            getString(R.string.reminder_channel_name),
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = getString(R.string.reminder_channel_description)
+        }
+        manager.createNotificationChannel(channel)
+        manager.createNotificationChannel(reminderChannel)
     }
 
     companion object {
         const val NOTIFICATION_CHANNEL_ID = "schedule_updates"
+        const val REMINDER_NOTIFICATION_CHANNEL_ID = "outage_reminders"
     }
 }

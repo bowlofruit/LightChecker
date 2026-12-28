@@ -2,9 +2,12 @@
 
 package com.bowlof.lightchecker.presentation.settings
 
+import android.content.Context
 import app.cash.turbine.test
+import com.bowlof.lightchecker.data.reminder.ReminderPreferences
 import com.bowlof.lightchecker.data.theme.ThemePreferences
 import com.bowlof.lightchecker.domain.model.AppThemeConfig
+import com.bowlof.lightchecker.domain.model.ReminderLeadTime
 import com.bowlof.lightchecker.domain.model.SavedPlace
 import com.bowlof.lightchecker.domain.model.ThemeMode
 import com.bowlof.lightchecker.domain.model.ThemePalette
@@ -27,20 +30,27 @@ import org.junit.Test
 class SettingsViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
+    private lateinit var context: Context
     private lateinit var repo: LocationsRepository
     private lateinit var themePreferences: ThemePreferences
+    private lateinit var reminderPreferences: ReminderPreferences
     private lateinit var viewModel: SettingsViewModel
 
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
+        context = mockk(relaxed = true)
         repo = mockk(relaxed = true)
         themePreferences = mockk(relaxed = true)
+        reminderPreferences = mockk(relaxed = true)
         every { repo.observeSavedPlaces() } returns flowOf(listOf(testPlace()))
         every { themePreferences.themeConfig } returns flowOf(AppThemeConfig())
+        every { reminderPreferences.leadTime } returns flowOf(ReminderLeadTime.OFF)
         viewModel = SettingsViewModel(
+            context,
             repo,
             themePreferences,
+            reminderPreferences,
         )
     }
 
@@ -90,6 +100,13 @@ class SettingsViewModelTest {
         viewModel.setThemePalette(ThemePalette.OCEAN)
         advanceUntilIdle()
         coVerify { themePreferences.setThemePalette(ThemePalette.OCEAN) }
+    }
+
+    @Test
+    fun `setReminderLeadTime delegates to ReminderPreferences`() = runTest(testDispatcher) {
+        viewModel.setReminderLeadTime(ReminderLeadTime.MIN_15)
+        advanceUntilIdle()
+        coVerify { reminderPreferences.setLeadTime(ReminderLeadTime.MIN_15) }
     }
 
     private fun testPlace(id: Long = 1) = SavedPlace(

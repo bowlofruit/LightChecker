@@ -18,6 +18,7 @@ import com.bowlof.lightchecker.domain.model.SyncException
 import com.bowlof.lightchecker.domain.repository.ScheduleRepository
 import com.bowlof.lightchecker.domain.time.KyivTime
 import com.bowlof.lightchecker.domain.usecase.ValidateSchedulePayload
+import com.bowlof.lightchecker.reminder.OutageReminderScheduler
 import com.bowlof.lightchecker.widget.OutageGlanceAppWidget
 import com.google.firebase.firestore.FirebaseFirestoreException
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -110,6 +111,8 @@ class ScheduleRepositoryImpl @Inject constructor(
         if (anyChanged || purged) {
             runCatching { OutageGlanceAppWidget().updateAll(context) }
                 .onFailure { Timber.w(it, "glance update") }
+            runCatching { OutageReminderScheduler.reschedule(context) }
+                .onFailure { Timber.w(it, "reminder reschedule") }
         }
         return anyChanged
     }
@@ -156,6 +159,8 @@ class ScheduleRepositoryImpl @Inject constructor(
         if (updateWidget && (anyContentChanged || purged)) {
             runCatching { OutageGlanceAppWidget().updateAll(context) }
                 .onFailure { Timber.w(it, "glance update") }
+            runCatching { OutageReminderScheduler.reschedule(context) }
+                .onFailure { Timber.w(it, "reminder reschedule") }
         }
         return anyContentChanged
     }

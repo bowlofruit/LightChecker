@@ -10,6 +10,7 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.state.updateAppWidgetState
 import com.bowlof.lightchecker.di.GlanceWidgetEntryPoint
+import com.bowlof.lightchecker.reminder.OutageReminderScheduler
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -88,6 +89,8 @@ class OutageWidgetReceiver : GlanceAppWidgetReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
+                runCatching { OutageReminderScheduler.reschedule(context) }
+                    .onFailure { Timber.w(it, "Failed to reschedule reminders on system broadcast") }
                 val db = EntryPointAccessors.fromApplication(
                     context.applicationContext,
                     GlanceWidgetEntryPoint::class.java,

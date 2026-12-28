@@ -4,6 +4,7 @@ Thumbs.db
 .idea/
 *.iml
 .vscode/
+.kotlin/
 
 # Android
 android/.gradle/

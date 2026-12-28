@@ -71,6 +71,18 @@
     <string name="notification_channel_description">Notifications about outage schedule changes</string>
     <string name="notification_schedule_updated">Schedule updated for %1$s</string>
 
+    <string name="settings_reminder_lead_time_title">Remind before outage/restoration</string>
+    <string name="reminder_lead_off">Off</string>
+    <string name="reminder_lead_5">5 min</string>
+    <string name="reminder_lead_10">10 min</string>
+    <string name="reminder_lead_15">15 min</string>
+    <string name="reminder_channel_name">Outage reminders</string>
+    <string name="reminder_channel_description">Advance alerts before scheduled outages and restorations</string>
+    <string name="reminder_notification_outage_title">Power outage soon</string>
+    <string name="reminder_notification_outage_body">%1$s (%2$s): outage expected at %3$s</string>
+    <string name="reminder_notification_restoration_title">Power restoration soon</string>
+    <string name="reminder_notification_restoration_body">%1$s (%2$s): power expected back at %3$s</string>
+
     <string name="widget_no_place">Add a place in the app</string>
     <string name="widget_empty_day">@string/schedule_no_outages</string>
     <string name="widget_today_short">Tod</string>
