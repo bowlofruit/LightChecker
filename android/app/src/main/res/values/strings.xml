@@ -75,6 +75,13 @@
     <string name="reminder_lead_5">5 хв</string>
     <string name="reminder_lead_10">10 хв</string>
     <string name="reminder_lead_15">15 хв</string>
+    <string name="settings_exact_alarm_title">Точні нагадування</string>
+    <string name="settings_exact_alarm_hint">Дозвольте точні будильники, щоб сповіщення приходили вчасно.</string>
+    <string name="settings_battery_title">Обмеження батареї</string>
+    <string name="settings_battery_hint_samsung">Samsung: Батарея → Не обмежено, щоб віджет не зависав.</string>
+    <string name="settings_battery_hint_xiaomi">Xiaomi/Redmi/POCO: Батарея → Без обмежень.</string>
+    <string name="settings_battery_hint_generic">Вимкніть оптимізацію батареї для стабільної роботи віджета.</string>
+    <string name="settings_open_system_settings">Налаштувати</string>
     <string name="reminder_channel_name">Нагадування про графік</string>
     <string name="reminder_channel_description">Попередження перед вимкненням або ввімкненням світла</string>
     <string name="reminder_notification_outage_title">Скоро вимкнення світла</string>

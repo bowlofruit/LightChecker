@@ -33,7 +33,9 @@ internal class RemoteStream(
 ) : Closeable {
     override fun close() {
         runCatching { inputStream.close() }
+            .onFailure { Timber.d(it, "Failed to close update input stream") }
         runCatching { onClose() }
+            .onFailure { Timber.d(it, "Failed to close update connection") }
     }
 }
 

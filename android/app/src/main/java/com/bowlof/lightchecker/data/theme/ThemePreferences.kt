@@ -11,9 +11,11 @@ import com.bowlof.lightchecker.domain.model.ThemeMode
 import com.bowlof.lightchecker.domain.model.ThemePalette
 import com.bowlof.lightchecker.widget.OutageGlanceAppWidget
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -30,11 +32,19 @@ class ThemePreferences @Inject constructor(
     suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.edit { it[THEME_MODE_KEY] = mode.name }
         runCatching { OutageGlanceAppWidget().updateAll(context) }
+            .onFailure { error ->
+                if (error is CancellationException) throw error
+                Timber.w(error, "Failed to update widget after theme mode change")
+            }
     }
 
     suspend fun setThemePalette(palette: ThemePalette) {
         dataStore.edit { it[THEME_PALETTE_KEY] = palette.name }
         runCatching { OutageGlanceAppWidget().updateAll(context) }
+            .onFailure { error ->
+                if (error is CancellationException) throw error
+                Timber.w(error, "Failed to update widget after theme palette change")
+            }
     }
 
     companion object {

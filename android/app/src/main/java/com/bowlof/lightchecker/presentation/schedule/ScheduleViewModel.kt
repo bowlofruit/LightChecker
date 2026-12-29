@@ -16,6 +16,7 @@ import com.bowlof.lightchecker.presentation.util.OutageIntervalFormatter
 import com.bowlof.lightchecker.presentation.util.toScheduleUserMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -96,6 +98,9 @@ class ScheduleViewModel @Inject constructor(
                 viewModelScope.launch {
                     runCatching {
                         scheduleRepository.refreshSchedule(newlyAdded.regionId, newlyAdded.queueId)
+                    }.onFailure { error ->
+                        if (error is CancellationException) throw error
+                        Timber.w(error, "Failed to refresh schedule for newly added place")
                     }
                 }
             }
@@ -200,6 +205,9 @@ class ScheduleViewModel @Inject constructor(
             if (places.isEmpty()) return@launch
             runCatching {
                 scheduleRepository.refreshSchedules(places.map { it.regionId to it.queueId })
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                Timber.w(error, "Background schedule refresh failed")
             }
         }
     }

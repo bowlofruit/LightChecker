@@ -91,10 +91,11 @@ private fun HistoryRow(entry: SyncHistoryRecord) {
     }
 
     ListItem(
-        headlineContent = { Text(entry.cityDisplayName.ifEmpty { entry.regionId }) },
         supportingContent = { Text("$versionText · ${entry.dateYyyymmdd}") },
         trailingContent = { Text(timeText) },
-    )
+    ) {
+        Text(entry.cityDisplayName.ifEmpty { entry.regionId })
+    }
 }
 
 private val HISTORY_TIME_FMT = DateTimeFormatter.ofPattern("dd.MM HH:mm")

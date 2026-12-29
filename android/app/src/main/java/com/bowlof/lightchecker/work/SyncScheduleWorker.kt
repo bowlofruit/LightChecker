@@ -92,7 +92,7 @@ class SyncScheduleWorker @AssistedInject constructor(
         runCatching {
             NotificationManagerCompat.from(applicationContext)
                 .notify(NOTIFICATION_ID_BASE + place.id.toInt(), notification)
-        }
+        }.onFailure { Timber.w(it, "Failed to post schedule update notification") }
     }
 
     companion object {

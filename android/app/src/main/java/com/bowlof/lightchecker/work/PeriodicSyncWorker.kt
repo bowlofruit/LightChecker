@@ -11,6 +11,7 @@ import com.bowlof.lightchecker.domain.repository.ScheduleRepository
 import com.bowlof.lightchecker.widget.OutageGlanceAppWidget
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
 import timber.log.Timber
 
 @HiltWorker
@@ -25,6 +26,10 @@ class PeriodicSyncWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         return try {
             runCatching { topicManager.syncSubscriptionsAfterDataChange() }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    Timber.w(error, "Failed to sync FCM topics in PeriodicSyncWorker")
+                }
 
             val places = database.savedLocationDao().getAllSnapshot()
             val pairs = places.map { it.regionId to it.queueId }.distinct()
@@ -35,9 +40,15 @@ class PeriodicSyncWorker @AssistedInject constructor(
 
             if (!changed) {
                 runCatching { OutageGlanceAppWidget().updateAll(applicationContext) }
+                    .onFailure { error ->
+                        if (error is CancellationException) throw error
+                        Timber.w(error, "Failed to refresh widgets in PeriodicSyncWorker")
+                    }
             }
 
             Result.success()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Timber.w(e, "PeriodicSyncWorker attempt=%s", runAttemptCount)
             if (runAttemptCount < 3) Result.retry() else Result.failure()

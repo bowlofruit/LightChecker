@@ -14,7 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -48,7 +48,6 @@ import com.bowlof.lightchecker.presentation.util.EmptyStateBox
 import com.bowlof.lightchecker.presentation.util.OutageIntervalFormatter
 import com.bowlof.lightchecker.widget.OutageWidgetReceiver
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PlaceSelectorRow(
     places: List<SavedPlace>,
@@ -107,7 +106,9 @@ internal fun DaySelectorRow(
             .padding(16.dp),
     ) {
         for (index in dayOptions.indices) {
-            val (day, label) = dayOptions[index]
+            val option = dayOptions[index]
+            val day = option.first
+            val label = option.second
             val dayCd = stringResource(R.string.schedule_day_segment_cd, label)
             SegmentedButton(
                 shape = SegmentedButtonDefaults.itemShape(index = index, count = dayOptions.size),
@@ -171,15 +172,14 @@ internal fun ScheduleDayContent(
                         else -> FontWeight.Medium
                     }
                     ListItem(
-                        headlineContent = {
-                            Text(
-                                text = OutageIntervalFormatter.format(interval),
-                                color = textColor,
-                                fontWeight = fontWeight,
-                            )
-                        },
                         modifier = Modifier.animateItem(),
-                    )
+                    ) {
+                        Text(
+                            text = OutageIntervalFormatter.format(interval),
+                            color = textColor,
+                            fontWeight = fontWeight,
+                        )
+                    }
                 }
             }
         }

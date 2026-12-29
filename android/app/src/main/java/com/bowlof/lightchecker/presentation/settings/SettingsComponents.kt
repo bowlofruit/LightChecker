@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import java.util.Locale
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -98,7 +100,9 @@ internal fun ReminderSection(
             ReminderLeadTime.MIN_15 to stringResource(R.string.reminder_lead_15),
         )
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            options.forEachIndexed { index, (leadTime, label) ->
+            options.forEachIndexed { index, option ->
+                val leadTime = option.first
+                val label = option.second
                 SegmentedButton(
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
                     selected = selectedLeadTime == leadTime,
@@ -108,6 +112,79 @@ internal fun ReminderSection(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun SystemRestrictionsSection(
+    showExactAlarmHint: Boolean,
+    showBatteryHint: Boolean,
+    onOpenExactAlarmSettings: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
+) {
+    if (!showExactAlarmHint && !showBatteryHint) return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (showExactAlarmHint) {
+            SystemHintRow(
+                title = stringResource(R.string.settings_exact_alarm_title),
+                description = stringResource(R.string.settings_exact_alarm_hint),
+                actionLabel = stringResource(R.string.settings_open_system_settings),
+                onAction = onOpenExactAlarmSettings,
+            )
+        }
+        if (showBatteryHint) {
+            SystemHintRow(
+                title = stringResource(R.string.settings_battery_title),
+                description = stringResource(batteryHintResId()),
+                actionLabel = stringResource(R.string.settings_open_system_settings),
+                onAction = onOpenBatterySettings,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SystemHintRow(
+    title: String,
+    description: String,
+    actionLabel: String,
+    onAction: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TextButton(onClick = onAction) {
+            Text(actionLabel)
+        }
+    }
+}
+
+private fun batteryHintResId(): Int {
+    val manufacturer = Build.MANUFACTURER.lowercase(Locale.ROOT)
+    return when {
+        manufacturer.contains("samsung") -> R.string.settings_battery_hint_samsung
+        manufacturer.contains("xiaomi") ||
+            manufacturer.contains("redmi") ||
+            manufacturer.contains("poco") -> R.string.settings_battery_hint_xiaomi
+        else -> R.string.settings_battery_hint_generic
     }
 }
 
@@ -129,7 +206,9 @@ internal fun AppearanceSection(
             ThemeMode.DARK to stringResource(R.string.theme_mode_dark),
         )
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            modes.forEachIndexed { index, (mode, label) ->
+            modes.forEachIndexed { index, option ->
+                val mode = option.first
+                val label = option.second
                 SegmentedButton(
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
                     selected = themeConfig.mode == mode,
@@ -230,7 +309,6 @@ internal fun PlaceRow(
     onDelete: () -> Unit,
 ) {
     ListItem(
-        headlineContent = { Text(place.cityDisplayName) },
         supportingContent = { Text(place.queueDisplayName) },
         leadingContent = {
             Column {
@@ -272,5 +350,7 @@ internal fun PlaceRow(
                 }
             }
         },
-    )
+    ) {
+        Text(place.cityDisplayName)
+    }
 }

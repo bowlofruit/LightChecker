@@ -50,7 +50,9 @@ import com.bowlof.lightchecker.ui.theme.LightCheckerTheme
 import com.bowlof.lightchecker.ui.theme.SyncSystemBarsEffect
 import com.bowlof.lightchecker.ui.theme.isAppDarkTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -103,6 +105,9 @@ class WidgetConfigActivity : ComponentActivity() {
                         if (r != null && q != null) {
                             currentBound = r to q
                         }
+                    }.onFailure { error ->
+                        if (error is CancellationException) throw error
+                        Timber.d(error, "Failed to load current binding for widget %d", appWidgetId)
                     }
                 }
 
@@ -161,7 +166,6 @@ class WidgetConfigActivity : ComponentActivity() {
                                 items(currentPlaces, key = { it.id }) { place ->
                                     val isSelected = currentBound == (place.regionId to place.queueId)
                                     ListItem(
-                                        headlineContent = { Text(place.cityDisplayName) },
                                         supportingContent = { Text(place.queueDisplayName) },
                                         trailingContent = if (isSelected) {
                                             {
@@ -179,7 +183,9 @@ class WidgetConfigActivity : ComponentActivity() {
                                                 bindWidgetAndFinish(appWidgetId, place)
                                             }
                                         },
-                                    )
+                                    ) {
+                                        Text(place.cityDisplayName)
+                                    }
                                 }
                             }
                         }

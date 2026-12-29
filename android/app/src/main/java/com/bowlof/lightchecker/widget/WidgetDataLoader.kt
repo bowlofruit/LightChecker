@@ -46,6 +46,13 @@ internal data class WidgetData(
     val theme: AppThemeConfig = AppThemeConfig(),
 )
 
+internal data class WidgetDualData(
+    val today: WidgetData,
+    val tomorrow: WidgetData,
+) {
+    fun forDay(showTomorrow: Boolean): WidgetData = if (showTomorrow) tomorrow else today
+}
+
 internal class WidgetDataLoader(
     private val context: Context,
     private val db: LightCheckerDatabase,
@@ -56,14 +63,11 @@ internal class WidgetDataLoader(
     fun observe(
         boundRegion: String?,
         boundQueue: String?,
-        showTomorrow: Boolean,
-    ): Flow<WidgetData> {
-        val dayLabelFull = context.getString(
-            if (showTomorrow) R.string.schedule_tomorrow else R.string.schedule_today,
-        )
-        val dayLabelShort = context.getString(
-            if (showTomorrow) R.string.widget_tomorrow_short else R.string.widget_today_short,
-        )
+    ): Flow<WidgetDualData> {
+        val todayLabelFull = context.getString(R.string.schedule_today)
+        val todayLabelShort = context.getString(R.string.widget_today_short)
+        val tomorrowLabelFull = context.getString(R.string.schedule_tomorrow)
+        val tomorrowLabelShort = context.getString(R.string.widget_tomorrow_short)
         val locationFlow = db.savedLocationDao().observeAll().map { all ->
             resolveTargetPlace(all, boundRegion, boundQueue)
         }
@@ -74,45 +78,68 @@ internal class WidgetDataLoader(
             Triple(place, theme, todayDate)
         }.flatMapLatest { (place, themeConfig, todayDate) ->
             if (place == null) {
+                val noPlaceTitle = context.getString(R.string.widget_no_place)
                 flowOf(
-                    WidgetData(
-                        cityTitle = context.getString(R.string.widget_no_place),
-                        queueShort = null,
-                        queueFull = null,
-                        dayLabelFull = dayLabelFull,
-                        dayLabelShort = dayLabelShort,
-                        slots = emptyList(),
-                        theme = themeConfig,
+                    WidgetDualData(
+                        today = WidgetData(
+                            cityTitle = noPlaceTitle,
+                            queueShort = null,
+                            queueFull = null,
+                            dayLabelFull = todayLabelFull,
+                            dayLabelShort = todayLabelShort,
+                            slots = emptyList(),
+                            theme = themeConfig,
+                        ),
+                        tomorrow = WidgetData(
+                            cityTitle = noPlaceTitle,
+                            queueShort = null,
+                            queueFull = null,
+                            dayLabelFull = tomorrowLabelFull,
+                            dayLabelShort = tomorrowLabelShort,
+                            slots = emptyList(),
+                            theme = themeConfig,
+                        ),
                     ),
                 )
             } else {
-                val targetDate = if (showTomorrow) todayDate.plusDays(1) else todayDate
-                val targetDay = KyivTime.toYyyymmdd(targetDate)
-                db.outageSlotDao()
-                    .observeSlots(place.regionId, place.queueId, targetDay)
-                    .flatMapLatest { slots ->
-                        slotBoundaryTickerFlow(slots, showTomorrow).map {
-                            buildWidgetData(
+                val todayDay = KyivTime.toYyyymmdd(todayDate)
+                val tomorrowDay = KyivTime.toYyyymmdd(todayDate.plusDays(1))
+                combine(
+                    db.outageSlotDao().observeSlots(place.regionId, place.queueId, todayDay),
+                    db.outageSlotDao().observeSlots(place.regionId, place.queueId, tomorrowDay),
+                ) { todaySlots, tomorrowSlots ->
+                    todaySlots to tomorrowSlots
+                }.flatMapLatest { (todaySlots, tomorrowSlots) ->
+                    slotBoundaryTickerFlow(todaySlots).map {
+                        WidgetDualData(
+                            today = buildWidgetData(
                                 place = place,
-                                dayLabelFull = dayLabelFull,
-                                dayLabelShort = dayLabelShort,
-                                showTomorrow = showTomorrow,
-                                slots = slots,
+                                dayLabelFull = todayLabelFull,
+                                dayLabelShort = todayLabelShort,
+                                showTomorrow = false,
+                                slots = todaySlots,
                                 themeConfig = themeConfig,
-                            )
-                        }
+                            ),
+                            tomorrow = buildWidgetData(
+                                place = place,
+                                dayLabelFull = tomorrowLabelFull,
+                                dayLabelShort = tomorrowLabelShort,
+                                showTomorrow = true,
+                                slots = tomorrowSlots,
+                                themeConfig = themeConfig,
+                            ),
+                        )
                     }
+                }
             }
         }
     }
 
     private fun slotBoundaryTickerFlow(
-        slots: List<OutageSlotEntity>,
-        showTomorrow: Boolean,
+        todaySlots: List<OutageSlotEntity>,
     ): Flow<Unit> = flow {
         emit(Unit)
-        if (showTomorrow) return@flow
-        val boundaries = slots.flatMap { listOf(it.startMinute, it.endMinute) }
+        val boundaries = todaySlots.flatMap { listOf(it.startMinute, it.endMinute) }
         while (true) {
             delay(KyivTime.millisUntilNextSlotBoundary(boundaries).milliseconds)
             emit(Unit)

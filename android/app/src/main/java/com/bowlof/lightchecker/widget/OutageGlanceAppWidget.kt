@@ -53,26 +53,40 @@ class OutageGlanceAppWidget : GlanceAppWidget() {
             val boundQueue = widgetPrefs[WIDGET_QUEUE_KEY]
             val refreshNonce = widgetPrefs[REFRESH_NONCE_KEY] ?: 0L
             val currentDay = KyivTime.todayYyyymmdd()
-            val nowMinute = KyivTime.currentMinuteOfDay()
 
-            val dataFlow = remember(boundRegion, boundQueue, showTomorrow, currentDay, nowMinute, refreshNonce) {
+            val dataFlow = remember(boundRegion, boundQueue, currentDay, refreshNonce) {
                 loader.observe(
                     boundRegion = boundRegion,
                     boundQueue = boundQueue,
-                    showTomorrow = showTomorrow,
                 )
             }
-            val data by dataFlow.collectAsState(
-                initial = WidgetData(
-                    cityTitle = context.getString(R.string.app_name),
-                    queueShort = null,
-                    queueFull = null,
-                    dayLabelFull = context.getString(R.string.schedule_today),
-                    dayLabelShort = context.getString(R.string.widget_today_short),
-                    slots = emptyList(),
-                ),
+            val appName = context.getString(R.string.app_name)
+            val initialData = remember(appName) {
+                WidgetDualData(
+                    today = WidgetData(
+                        cityTitle = appName,
+                        queueShort = null,
+                        queueFull = null,
+                        dayLabelFull = context.getString(R.string.schedule_today),
+                        dayLabelShort = context.getString(R.string.widget_today_short),
+                        slots = emptyList(),
+                    ),
+                    tomorrow = WidgetData(
+                        cityTitle = appName,
+                        queueShort = null,
+                        queueFull = null,
+                        dayLabelFull = context.getString(R.string.schedule_tomorrow),
+                        dayLabelShort = context.getString(R.string.widget_tomorrow_short),
+                        slots = emptyList(),
+                    ),
+                )
+            }
+            val dualData by dataFlow.collectAsState(initial = initialData)
+            OutageWidgetContent(
+                data = dualData.forDay(showTomorrow),
+                showTomorrow = showTomorrow,
+                fontScale = fontScale,
             )
-            OutageWidgetContent(data = data, showTomorrow = showTomorrow, fontScale = fontScale)
         }
     }
 

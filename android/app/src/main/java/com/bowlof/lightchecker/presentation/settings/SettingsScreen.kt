@@ -1,5 +1,12 @@
 package com.bowlof.lightchecker.presentation.settings
 
+import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,15 +38,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bowlof.lightchecker.BuildConfig
 import com.bowlof.lightchecker.R
+import com.bowlof.lightchecker.domain.model.ReminderLeadTime
 import com.bowlof.lightchecker.domain.model.SavedPlace
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import timber.log.Timber
+import androidx.core.net.toUri
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,11 +66,19 @@ fun SettingsRoute(
     updateMessages: Flow<String> = emptyFlow(),
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     val places by viewModel.places.collectAsStateWithLifecycle()
     val themeConfig by viewModel.themeConfig.collectAsStateWithLifecycle()
     val reminderLeadTime by viewModel.reminderLeadTime.collectAsStateWithLifecycle()
     var placeToDelete by remember { mutableStateOf<SavedPlace?>(null) }
+    var exactAlarmsAllowed by remember { mutableStateOf(canScheduleExactAlarms(context)) }
+    var batteryUnrestricted by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        exactAlarmsAllowed = canScheduleExactAlarms(context)
+        batteryUnrestricted = isIgnoringBatteryOptimizations(context)
+    }
 
     LaunchedEffect(updateMessages) {
         updateMessages.collect { snackbarHostState.showSnackbar(it) }
@@ -129,6 +150,16 @@ fun SettingsRoute(
                     selectedLeadTime = reminderLeadTime,
                     onLeadTimeSelected = viewModel::setReminderLeadTime,
                 )
+                val showExactAlarmHint = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    reminderLeadTime != ReminderLeadTime.OFF &&
+                    !exactAlarmsAllowed
+                val showBatteryHint = !batteryUnrestricted
+                SystemRestrictionsSection(
+                    showExactAlarmHint = showExactAlarmHint,
+                    showBatteryHint = showBatteryHint,
+                    onOpenExactAlarmSettings = { openExactAlarmSettings(context) },
+                    onOpenBatterySettings = { openBatteryOptimizationSettings(context) },
+                )
                 HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
                 AppearanceSection(
                     themeConfig = themeConfig,
@@ -170,6 +201,50 @@ fun SettingsRoute(
                     modifier = Modifier.padding(top = 24.dp),
                 )
             }
+        }
+    }
+}
+
+private fun canScheduleExactAlarms(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+    val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return true
+    return alarmManager.canScheduleExactAlarms()
+}
+
+private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+    val powerManager = context.getSystemService(PowerManager::class.java) ?: return true
+    return powerManager.isIgnoringBatteryOptimizations(context.packageName)
+}
+
+private fun openExactAlarmSettings(context: Context) {
+    val packageUri = "package:${context.packageName}".toUri()
+    val exactIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, packageUri)
+    } else {
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
+    }
+    runCatching { context.startActivity(exactIntent) }
+        .onFailure { error ->
+            Timber.d(error, "Exact alarm settings screen unavailable, falling back to app details")
+            runCatching {
+                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri))
+            }.onFailure { fallbackError ->
+                Timber.w(fallbackError, "Failed to open app details settings")
+            }
+        }
+}
+
+@SuppressLint("UseKtx")
+private fun openBatteryOptimizationSettings(context: Context) {
+    val packageUri = "package:${context.packageName}".toUri()
+    runCatching {
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri))
+    }.onFailure { error ->
+        Timber.d(error, "App details settings unavailable, falling back to battery optimization list")
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }.onFailure { fallbackError ->
+            Timber.w(fallbackError, "Failed to open battery optimization settings")
         }
     }
 }

@@ -76,7 +76,7 @@ class LightCheckerApplication : Application(), Configuration.Provider {
         }
         runCatching {
             FirebaseCrashlytics.getInstance().isCrashlyticsCollectionEnabled = !BuildConfig.DEBUG
-        }
+        }.onFailure { Timber.d(it, "Crashlytics init skipped") }
         createNotificationChannel()
         schedulePeriodicSync()
         registerUnlockReceiver()

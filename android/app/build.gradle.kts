@@ -23,7 +23,9 @@ val updateManifestUrl = (project.findProperty("LIGHTCHECKER_UPDATE_MANIFEST_URL"
 android {
     namespace = "com.bowlof.lightchecker"
     compileSdk {
-        version = release(37)
+        version = release(37) {
+            minorApiLevel = 1
+        }
     }
 
     defaultConfig {
@@ -39,7 +41,7 @@ android {
 
     signingConfigs {
         create("release") {
-            if (releaseStoreFile != null) {
+            if (hasReleaseKeystore) {
                 storeFile = releaseStoreFile
                 storePassword = project.findProperty("LIGHTCHECKER_STORE_PASSWORD") as String?
                 keyAlias = project.findProperty("LIGHTCHECKER_KEY_ALIAS") as String?
@@ -112,6 +114,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.play.services)
 
     implementation(libs.hilt.android)
+    ksp("org.jetbrains.kotlin:kotlin-metadata-jvm:${libs.versions.kotlin.get()}")
     ksp(libs.hilt.android.compiler)
     implementation(libs.androidx.hilt.navigation.compose)
     implementation(libs.androidx.hilt.work)
